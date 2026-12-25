@@ -19,7 +19,7 @@ const POSE = {
   cheek: { p: [11.5, -13.5, 14], d: [-0.28, 0.93, -0.12], n: [-0.86, -0.1, -0.48], c: 'flat' }, lips: { p: [6.4, -17.5, 21.5], d: [-0.42, 0.88, -0.2], n: [-0.72, -0.2, -0.65], c: 'point' }, kiss: { p: [8.5, -15, 21.5], d: [-0.8, 0.52, -0.3], n: [-0.25, 0.2, -0.95], c: 'flat' }, kissOut: { p: [15, -19, 38], d: [-0.12, 0.55, 0.83], n: [-0.1, 0.83, -0.55], c: 'open' },
   eyes: { p: [8.4, -9, 18.5], d: [-0.42, 0.9, -0.08], n: [-0.12, 0, -1], c: 'flat' }, beard: { p: [10.5, -24, 22], d: [-0.72, 0.62, -0.15], n: [-0.3, 0.1, -0.95], c: 'soft' }, clapA: { p: [8, -29, 31], d: [-0.3, 0.55, 0.78], n: [-0.95, -0.12, -0.22], c: 'flat' }, clapB: { p: [3.4, -28, 32], d: [-0.18, 0.55, 0.8], n: [-0.98, -0.1, -0.12], c: 'flat' },
   thumb: { p: [17, -22, 33], d: [-0.62, 0.05, 0.78], n: [-0.78, 0, -0.62], c: 'thumb' }, chat1: { p: [21, -34, 31], d: [-0.22, 0.28, 0.93], n: [-0.55, 0.82, 0.1], c: 'open', sp: 0.4 }, chat2: { p: [17, -30, 34], d: [-0.38, 0.38, 0.84], n: [-0.78, 0.4, -0.4], c: 'soft', sp: 0.3 }, chat3: { p: [25, -31, 29], d: [0.1, 0.35, 0.92], n: [-0.35, 0.93, -0.1], c: 'open', sp: 0.5 },
-  hush: { p: [5.4, -20.2, 21], d: [-0.30, 0.95, -0.05], n: [-0.95, -0.28, 0.05], c: 'point' }, spec: { p: [13.8, -4.8, 18.8], d: [-0.62, 0.74, -0.22], n: [-0.55, -0.35, -0.75], c: 'pinch' }, hatTip: { p: [15, -1, 15], d: [-0.5, 0.82, -0.25], n: [-0.78, -0.5, -0.3], c: 'pinch' }, ear: { p: [15.5, -9, 9], d: [-0.2, 0.96, 0.12], n: [-0.55, 0, 0.83], c: 'cup' }, stretch: { p: [31, 3, 12], d: [0.3, 0.95, 0], n: [-0.6, 0.1, 0.8], c: 'fist' },
+  hush: { p: [4.6, -16.6, 21.6], d: [-0.24, 0.95, -0.16], n: [-0.95, -0.28, 0.05], c: 'point' }, spec: { p: [13.8, -4.8, 18.8], d: [-0.62, 0.74, -0.22], n: [-0.55, -0.35, -0.75], c: 'pinch' }, hatTip: { p: [15, -1, 15], d: [-0.5, 0.82, -0.25], n: [-0.78, -0.5, -0.3], c: 'pinch' }, ear: { p: [15.5, -9, 9], d: [-0.2, 0.96, 0.12], n: [-0.55, 0, 0.83], c: 'cup' }, stretch: { p: [31, 3, 12], d: [0.3, 0.95, 0], n: [-0.6, 0.1, 0.8], c: 'fist' },
 } satisfies Record<string, P>
 type PoseName = keyof typeof POSE
 
@@ -46,7 +46,7 @@ const laughAt = (a: number, b: number) => (t: number, c: Performance) => { if (t
 
 /** The quill's nib rides on the paper: down the names, then along her check mark. */
 const nib = (P: THREE.Vector3, Q: THREE.Quaternion, c: Performance) => {
-  const L = c.carried('list')!, lift = c.checkK > 0 && c.checkK < 1 ? 0 : 1.6, p = c.props.checkPoint(c.checkK); p.y += -5 * Math.sin(c.scan * Math.PI) * (c.checkK ? 0 : 1); p.z += lift; P.copy(p.applyQuaternion(L.Q).add(L.P)); Q.copy(aim([0.86, 0.12, -0.5], [0.46, 0.1, 0.88]))
+  const L = c.carried('list')!, lift = c.checkK > 0 && c.checkK < 1 ? 0 : 1.6, p = c.props.checkPoint(c.checkK); p.y += -1.5 * Math.sin(c.scan * Math.PI) * (c.checkK ? 0 : 1); p.z += lift; P.copy(p.applyQuaternion(L.Q).add(L.P)); Q.copy(aim([0.86, 0.12, -0.5], [0.46, 0.1, 0.88]))
 }
 
 const CLIPS: Record<string, Clip> = {
@@ -108,7 +108,7 @@ const CLIPS: Record<string, Clip> = {
     live: (t, c) => { const k = sm(t, 1.7, 2.0) * (1 - sm(t, 4.3, 4.6)); c.props.teddyWave(k * (2.35 + 0.42 * sin(t * 12))); c.sway('teddy', 0, 0.07 * sin(t * 6) * k, [0, 0.8 * Math.abs(sin(t * 6)) * k, 0]) }, end: (c) => c.props.teddyWave(0) },
 
   list: { dur: 10.4, close: 0.1, props: ['list', 'quill'], keys: [
-    { t: 0, reach: [['Left', 'list', 0.65]], head: [0.2, 0.22, 0], face: MOODS.proud, do: (c) => { c.look(0.35, -0.5, 0.8); c.props.setCheck(0); c.props.unroll(0) } }, { t: 0.72, take: ['list'], to: { list: { p: [22, -40, 27], q: rot(1.0), w: 10 } } }, { t: 1.0, to: { list: { p: [1, -17.5, 33.5], q: rot(-0.10), w: 7 } }, head: [0.06, 0.05, 0], do: (c) => c.onSound?.('paper') },
+    { t: 0, reach: [['Left', 'list', 0.65]], head: [0.2, 0.22, 0], face: MOODS.proud, do: (c) => { c.look(0.35, -0.5, 0.8); c.props.setCheck(0); c.props.unroll(0) } }, { t: 0.72, take: ['list'], to: { list: { p: [22, -40, 27], q: rot(1.0), w: 10 } } }, { t: 1.0, to: { list: { p: [-2, -18.5, 32], q: rot(-0.10), w: 7 } }, head: [0.06, 0.05, 0], do: (c) => c.onSound?.('paper') },
     { t: 1.3, reach: [['Right', 'quill', 0.7]], lean: 0.08 }, { t: 2.1, take: ['quill'], to: { quill: { follow: nib, w: 9 } }, head: [0.26, -0.04, 0], face: { ...MOODS.curious, mouthPress: 0.2 }, lean: 0.03 }, { t: 4.4, face: { ...MOODS.surprised, mouthSmile: 0.6 }, head: [0.22, -0.1, 0] }, { t: 4.7, do: (c) => c.onSound?.('check'), face: MOODS.excited }, { t: 5.7, head: [-0.02, 0, 0.05], face: MOODS.excited, do: (c) => c.look(0, 0, 0) },
     { t: 6.1, to: { quill: { home: true, w: 7 } } }, { t: 7.1, drop: ['quill'], free: ['Right'], lean: 0 }, { t: 7.4, R: 'thumb', face: MOODS.proud }, { t: 8.7, R: 'desk' }, { t: 8.9, to: { list: { p: [22, -40, 27], q: rot(1.0), w: 8 } } }, { t: 9.35, to: { list: { home: true, w: 9 } } }, { t: 9.85, drop: ['list'], free: ['Left'], head: [0, 0, 0] }],
     live: (t, c) => { const o = sm(t, 1.35, 1.95), b = t > 1.9 && t < 2.8 ? 0.035 * sin((t - 1.9) * 16) * Math.exp(-(t - 1.9) * 4) : 0; c.props.unroll(o * (1 - sm(t, 8.5, 9.0)) + b); c.scan = clamp((t - 2.6) / 1.6, 0, 1); c.checkK = clamp((t - 4.7) / 0.55, 0, 1); c.props.setCheck(c.checkK); if (t > 2.4 && t < 5.5) c.look(-0.08 + 0.06 * sin(t * 5), -0.40, 0.1) }, end: (c) => c.props.unroll(0) },
@@ -206,7 +206,7 @@ export class Performance {
   private reach(side: Side, what: string, dur = 0.6) {
     const m = side === 'Left' ? 1 : -1, I = new THREE.Matrix4(); let get: () => Grip
     if (what === '@ribbon') get = () => { const k = this.ribbonPull, u = this.ribbonK; return this.toChest(pinch(side, this.ribbonAt(m), [-m * (0.35 + 0.4 * u), -0.55 + 0.5 * u - 0.3 * k, 0.62], [m * 0.5, 0.25, 0.8]), I) }
-    else if (what === '@page') get = () => { const a = this.pageK * Math.PI, r = 13.2 - 8 * Math.sin(a); return this.toChest(pinch('Left', [r * Math.cos(a), 6.5, 1.3 + r * Math.sin(a) + 0.4], [-0.75, -0.2, -0.5 + 0.7 * this.pageK], [0.5, 0, 0.8]), this.props.items.book.obj.matrix) }
+    else if (what === '@page') get = () => { const a = this.pageK * Math.PI, r = 13.2 - 9.6 * Math.sin(a); return this.toChest(pinch('Left', [r * Math.cos(a), 6.5, 1.3 + r * Math.sin(a) + 0.4], [-0.75, -0.2, -0.5 + 0.7 * this.pageK], [0.5, 0, 0.8]), this.props.items.book.obj.matrix) }
     else { const n = (what === 'bookTop' || what === 'bookEdge' ? 'book' : what) as PropName, G = what === 'bookEdge' ? GRIPS.book![side]! : GRIPS[what]![side]!; get = () => this.toChest(G, this.props.items[n].obj.matrix) }
     const h = this.hand(side), k = 0; h.lock = { get, k, dir: 1, dur, name: what }
   }

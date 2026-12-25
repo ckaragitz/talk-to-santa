@@ -6,6 +6,22 @@ DROP = {'M_IrisLeft', 'M_IrisRight', 'M_EyeBlend', 'M_EyeLashes'}
 ORDER = ['M_Face', 'M_BackHead', 'M_GumsTongue', 'M_Teeth', 'M_ScleraLeft', 'M_ScleraRight', 'M_LacrimalFluid', 'M_EyeOcclusion']
 
 
+def squeeze(B, meta):
+    """Strands become second differences along each hair, everything splits into byte planes, and the lot is gzipped: 21 MB -> about 11 MB."""
+    import gzip
+    out, arrays = b'', {}
+    for k, (t, sh, off) in B.m.items():
+        a = np.frombuffer(bytes(B.b), t, int(np.prod(sh)), off).reshape(sh); mode = 'p' if a.itemsize > 1 else ''
+        if k.startswith('s.') and k.endswith('.p'):
+            st = next(x for x in meta['strands'] if x['name'] == k[2:-2]); q = a.reshape(st['n'], st['m'], 4).astype(np.int64)
+            q[..., :3] = np.minimum((q[..., :3] + 4) >> 3, 8191)                       # 13 bits is finer than a hair is wide
+            d = q.copy(); d[:, 1:] -= q[:, :-1]; d[:, 2:] -= q[:, 1:-1] - q[:, :-2]
+            d = ((d + 32768) & 65535) - 32768; a = np.where(d < 0, -2 * d - 1, 2 * d).astype(np.uint16).transpose(2, 1, 0); mode = 'd%d,%d' % (st['n'], st['m'])
+        raw = np.frombuffer(a.tobytes(), np.uint8); raw = raw.reshape(-1, a.itemsize).T.tobytes() if a.itemsize > 1 else raw.tobytes()
+        arrays[k] = [t, sh, len(out), len(raw), mode]; out += raw
+    z = gzip.compress(out, 9, mtime=0)
+    json.dump(dict(size=len(z), meta=meta, arrays=arrays), open(os.path.join(OUT, 'santa.json'), 'w'), separators=(',', ':')); open(os.path.join(OUT, 'santa.bin'), 'wb').write(z); print('squeezed to %.1f MB' % (len(z) / 1e6))
+
 class Bin:
     def __init__(s): s.b, s.m = bytearray(), {}
     def add(s, name, a):
@@ -86,7 +102,7 @@ def main():
     Yb = [.282095 + 0 * x, .488603 * y, .488603 * z, .488603 * x, 1.092548 * x * y, 1.092548 * y * z, .315392 * (3 * z * z - 1), 1.092548 * x * z, .546274 * (x * x - y * y)]
     A = [np.pi, *[2 * np.pi / 3] * 3, *[np.pi / 4] * 5]
     meta['sh'] = [[float((small[..., c] * yb * dw).sum() * a / np.pi) for c in range(3)] for yb, a in zip(Yb, A)]
-    json.dump(dict(meta=meta, arrays=B.m), open(os.path.join(OUT, 'santa.json'), 'w'), separators=(',', ':')); open(os.path.join(OUT, 'santa.bin'), 'wb').write(B.b)
+    squeeze(B, meta)
     print('packed %.1f MB' % (len(B.b) / 1e6), meta['eyes'], meta['sh'][0])
 
 

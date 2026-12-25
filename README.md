@@ -1,0 +1,84 @@
+# Santa is listening
+
+A video call with Santa for a very young child. He is a real-time 3D character who listens, talks, laughs, drinks cocoa, wraps presents, rings bells, checks his Nice List, reads from a big story book, and is interrupted by elves. His mind is a [Claude Managed Agent](https://platform.claude.com/docs/en/managed-agents/overview) and his voice is ElevenLabs.
+
+## How a call works
+
+1. A grown-up opens the site, types the family code once per device, and taps **Ring now**. The browser's camera and microphone questions appear now, not in front of the child.
+2. The device rings. The child taps the big green button.
+3. Santa laughs and says hello. If nobody told him the child's name, he asks who is calling and remembers it on that device.
+4. Small hands tap everything, so hanging up and the grown-up menu both need a long press.
+
+**Set up for your child** is optional: a first name, how to say it, what Santa brought, the wish list (typed or from a photo), and anything else worth knowing. It stays in that browser and is sent only when a call starts. Wishes are remembered but never promised.
+
+Hold the **three dots** during a call to whisper to Santa, start a scene, switch between phone, iPad, computer and full screen, turn on captions, or have him say goodbye.
+
+## Put it online with Vercel
+
+1. Import this repository in Vercel. `vercel.json` already holds the build settings.
+2. Add these under **Settings > Environment Variables**, then redeploy:
+
+   | Name | What it is |
+   | --- | --- |
+   | `ANTHROPIC_API_KEY` | A Claude Console key |
+   | `ELEVENLABS_API_KEY` | An ElevenLabs key with access to voices, text to speech and speech to text |
+   | `FAMILY_CODE` | The words your family types. At least 8 letters or numbers |
+
+3. Create Santa and his voice once, from any computer with Node 22 (or a Claude Code session that has the keys):
+
+   ```bash
+   cp .env.example .env   # fill in the keys
+   npm ci
+   npm run setup
+   ```
+
+   It prints three IDs. Adding them in Vercel is optional and makes the first call connect faster. Run it again after editing `agents/santa.md`; it updates Santa in place.
+4. Add your domain under **Settings > Domains**.
+
+### Or with Google Cloud Run
+
+```bash
+gcloud run deploy santa --source . --allow-unauthenticated --set-secrets ANTHROPIC_API_KEY=anthropic:latest,ELEVENLABS_API_KEY=elevenlabs:latest,FAMILY_CODE=family-code:latest
+```
+
+## What stops a stranger from running up a bill
+
+There is no database. These limits work together:
+
+- **Family code.** Nothing that costs money runs without it. A signed cookie remembers each device for 60 days. Changing `FAMILY_CODE` signs everyone out.
+- **A dollar limit on every call,** `CALL_BUDGET_CENTS` (150 = $1.50), enforced by Anthropic on Claude usage. Santa says goodbye when it is reached.
+- **A daily limit,** `CALLS_PER_DAY` (25), counted from Anthropic's own list of sessions.
+- **A time limit,** `CALL_MINUTES` (20).
+- Short-lived signed tokens for each call, and simple request limits.
+
+ElevenLabs usage is not covered by the dollar limit, so set a usage limit on that key in ElevenLabs as well.
+
+## How Santa stays Santa
+
+- `agents/santa.md` is his whole character: what he talks about, what he never does, and how he turns everything else back to Christmas.
+- He has no tools and no internet access. He acts through stage cues such as `[cocoa]` written into his lines, because a tool call would add a pause before he speaks.
+- What the child says is wrapped so it cannot pose as an instruction.
+- `server/guard.ts` checks every sentence before it is voiced and replaces anything that should not reach a small child.
+- Anthropic and ElevenLabs process the conversation under your accounts, and Managed Agents keeps session history until you delete it in the Console. The camera picture never leaves the device.
+
+## Work on it
+
+```bash
+npm ci
+npm run dev                              # needs a .env file
+npm test                                 # no keys needed
+npm run build
+node --import tsx scripts/pretend.ts     # the whole app with stand-in words and voice, no keys
+```
+
+| Where | What |
+| --- | --- |
+| `agents/`, `environments/`, `scripts/setup.ts` | Santa's definition, and the script that creates or updates him |
+| `server/` | The gate, the agent bridge, the voice, the safety check |
+| `src/call/` | Listening, speaking and turn-taking |
+| `src/santa/` | The 3D Santa: skin, hair, cloth, hands, props, elves, lip sync |
+| `tools/assets/` | The Python scripts that build his model |
+
+## Credits
+
+Face shapes from [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) (MIT). Body base mesh from [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0). Room lighting and fabric textures from [Poly Haven](https://polyhaven.com) (CC0). "Jingle Bells" is in the public domain. Santa's likeness is invented and is not based on any real person.

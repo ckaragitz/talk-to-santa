@@ -19,31 +19,29 @@ const TYPES: Record<string, any> = { float32: Float32Array, uint16: Uint16Array,
 
 export interface Asset { meta: Meta; get<T extends Arr = Float32Array>(name: string): T; has(name: string): boolean }
 
+/** Undo the packing in tools/assets/pack.py: byte planes, and hairs stored as second differences. */
+export function unpack(bin: Uint8Array, [type, shape, off, len, mode]: [string, number[], number, number, string]): Arr {
+  const T = TYPES[type], size = T.BYTES_PER_ELEMENT, n = shape.reduce((a, b) => a * b, 1), raw = bin.subarray(off, off + len), bytes = new Uint8Array(len)
+  if (size === 1) bytes.set(raw); else for (let b = 0; b < size; b++) for (let i = 0, p = b * n; i < n; i++) bytes[i * size + b] = raw[p + i]
+  if (mode[0] !== 'd') return new T(bytes.buffer)
+  const z = new Uint16Array(bytes.buffer), [N, M] = mode.slice(1).split(',').map(Number), out = new Uint16Array(n)
+  for (let c = 0; c < 4; c++) for (let s = 0; s < N; s++) {
+    let v = 0, step = 0
+    for (let m = 0; m < M; m++) { const e = z[(c * M + m) * N + s], d = e & 1 ? -((e + 1) >> 1) : e >> 1; if (m === 0) v = d; else { step = m === 1 ? d : step + d; v += step } out[(s * M + m) * 4 + c] = c < 3 ? (v & 0xffff) << 3 : v & 0xffff }
+  }
+  return out
+}
+
 export async function loadAsset(base: string, onProgress?: (f: number) => void): Promise<Asset> {
+  let total = 12e6
   const [head, bin] = await Promise.all([
-    fetch(base + 'santa.json').then((r) => r.json()),
+    fetch(base + 'santa.json').then((r) => { if (!r.ok) throw new Error('Could not load Santa'); return r.json() }).then((j) => { total = j.size; return j }),
     fetch(base + 'santa.bin').then(async (r) => {
       if (!r.ok || !r.body) throw new Error('Could not load Santa')
-      const total = 12e6, parts: Uint8Array[] = []
       let got = 0
-      const reader = r.body.getReader()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        parts.push(value); got += value.length; onProgress?.(Math.min(0.98, got / total))
-      }
-      const out = new Uint8Array(got)
-      let o = 0
-      for (const p of parts) { out.set(p, o); o += p.length }
-      return out.buffer
+      const count = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(v, c) { got += v.length; onProgress?.(Math.min(0.98, got / total)); c.enqueue(v) } })
+      return new Uint8Array(await new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
     }),
   ])
-  return {
-    meta: head.meta,
-    has: (n) => n in head.arrays,
-    get(name) {
-      const [t, shape, off] = head.arrays[name]
-      return new TYPES[t](bin, off, shape.reduce((a: number, b: number) => a * b, 1))
-    },
-  }
+  return { meta: head.meta, has: (n) => n in head.arrays, get: <T extends Arr = Float32Array>(name: string) => unpack(bin, head.arrays[name]) as T }
 }
