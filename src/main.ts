@@ -4,6 +4,7 @@ import { Santa } from './santa/santa.ts'
 import { Sound } from './call/audio.ts'
 import { call, NetError, type Take } from './call/net.ts'
 import { family, forget, remember, type View } from './call/store.ts'
+import { Smooth } from './call/smooth.ts'
 import { Talk, type Ticket } from './call/talk.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, body = document.body
@@ -19,14 +20,15 @@ let santa: Santa | null = null, actor: Performance | null = null, sound: Sound |
 
 // ---------------------------------------------------------------- the picture
 const canvas = $<HTMLCanvasElement>('santa'), glass = $('glass'), device = $('device')
-const LEVELS = [[1, 1], [0.85, 0.8], [0.7, 0.6], [0.55, 0.45], [0.42, 0.32]] as const; let level = Math.min(LEVELS.length - 1, Number(localStorage.getItem('santa.quality') ?? 0) || 0), slow = 0, fast = 0, W = 0, H = 0
+const LEVELS = [[1, 1], [0.85, 0.8], [0.7, 0.6], [0.55, 0.45], [0.42, 0.32]] as const; let W = 0, H = 0
+const smooth = new Smooth(Math.min(LEVELS.length - 1, Math.max(0, Number(localStorage.getItem('santa.quality')) || 0)), LEVELS.length - 1, (l) => { localStorage.setItem('santa.quality', String(l)); sizeUp() })
 function sizeUp() {
   const v = body.dataset.view as View, vw = innerWidth, vh = innerHeight, top = v === 'full' ? 0 : 66, shape = { full: [vw, vh], phone: [402, 874], ipad: [1180, 820], computer: [1280, 838] }[v], room = v === 'full' ? 1 : Math.min(1, (vw - 72) / shape[0], (vh - top - 44) / shape[1])
   device.style.cssText = v === 'full' ? '' : `--w:${shape[0]}px;--h:${shape[1]}px;transform:translateY(${top / 2 - 6}px) scale(${room});`
   body.toggleAttribute('data-roomy', vw > 700 && vh > 560)
   const w = glass.clientWidth, h = glass.clientHeight; if (!santa || !w || !h) return
-  const dpr = Math.min(devicePixelRatio || 1, 2) * room; if (w === W && h === H && canvas.dataset.k === `${dpr}|${level}`) return
-  W = w; H = h; canvas.dataset.k = `${dpr}|${level}`; santa.stage.resize(w, h, dpr * LEVELS[level][0]); santa.setDetail(LEVELS[level][1])
+  const dpr = Math.min(devicePixelRatio || 1, 2) * room; if (w === W && h === H && canvas.dataset.k === `${dpr}|${smooth.level}`) return
+  W = w; H = h; canvas.dataset.k = `${dpr}|${smooth.level}`; santa.stage.resize(w, h, dpr * LEVELS[smooth.level][0]); santa.setDetail(LEVELS[smooth.level][1])
 }
 function view(v: View) { remember({ view: v }); body.dataset.view = v; document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => { if (b !== body) b.setAttribute('aria-pressed', String(b.dataset.view === v)) }); sizeUp() }
 let before = 0, lift = 1
@@ -35,7 +37,7 @@ function draw(now: number) {
   const gap = now - before; before = now
   talk?.update(!document.hidden); actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000)
   // keep the picture smooth on any device: trade fine hair and pixels for frame rate
-  if (gap < 250) { slow = gap > 25 ? slow + gap : Math.max(0, slow - gap * 0.6); fast = gap < 18 ? fast + gap : 0; if (slow > 1200 && level < LEVELS.length - 1) { level++; slow = 0; localStorage.setItem('santa.quality', String(level)); sizeUp() } }
+  smooth.frame(gap)
   if (liveAt) { const s = Math.floor((now - liveAt) / 1000), c = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if ($('clock').textContent !== c) $('clock').textContent = c }
 }
 
