@@ -98,7 +98,7 @@ export class Talk {
       // thinking out loud beats silence
       if (!t.u.started && !t.hm && !this.aside && t.heard && !t.spec && wait > 1100 && t.heard.kind !== 'quiet') { const k = this.pick('hm'); if (k && this.hms++ % 3 !== 2) { this.interject(k); t.hm = this.aside } }
       if (t.u.finished) {
-        this.turn = null; a.hush(); a.mode = 'listening'; this.since = now; this.ears.voiced = 0
+        this.turn = null; a.hush(); a.mode = 'listening'; if (['surprised', 'curious', 'thinking', 'sleepy'].includes(a.mood)) a.mood = 'happy'; this.since = now; this.ears.voiced = 0
         if (this.bye || this.last) { this.over = true; a.play('wave'); setTimeout(() => this.on.ended(this.bye ? 'bye' : this.fails >= 3 ? 'trouble' : 'budget'), 1900); return }
         if (this.pending) { const p = this.pending; this.pending = ''; this.send({ kind: 'said', text: p }) }
       }

@@ -77,7 +77,7 @@ export class Stage {
           float fg = exp(-dot((uv - vec2(.342, .20)) * vec2(3.2, 3.6), (uv - vec2(.342, .20)) * vec2(3.2, 3.6)) * 6.);
           c += vec3(.24, .075, .015) * fg * (.75 + .5 * vn(vec2(uTime * 5., 3.)));
           if (uFarOn > .5) { vec4 e2 = vec4(0.); vec2 px = 1. / vec2(textureSize(uFar, 0)); float w = 0.;
-            for (int i = 0; i < 14; i++) { float r = sqrt((float(i) + .5) / 14.) * 1.5 * (1. - uFarSharp), a = float(i) * 2.399963; vec4 s = texture(uFar, vQ * .5 + .5 + vec2(cos(a), sin(a)) * r * px); e2 += s; w += 1.; }
+            for (int i = 0; i < 14; i++) { float r = sqrt((float(i) + .5) / 14.) * 1.15 * (1. - uFarSharp), a = float(i) * 2.399963; vec4 s = texture(uFar, vQ * .5 + .5 + vec2(cos(a), sin(a)) * r * px); e2 += s; w += 1.; }
             e2 /= w; c = c * (1. - e2.a) + e2.rgb; }
           gl_FragColor = vec4(c, 1.);
         }`,
@@ -114,7 +114,7 @@ export class Stage {
     this.target?.dispose(); this.blooms.forEach((b) => b.dispose())
     this.target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
     this.blooms = [4, 8, 16].map((s) => new THREE.WebGLRenderTarget(Math.max(2, W / s | 0), Math.max(2, H / s | 0), { type: THREE.HalfFloatType, depthBuffer: false }))
-    this.far.forEach((b) => b.dispose()); this.far = [new THREE.WebGLRenderTarget(Math.max(2, W / 3 | 0), Math.max(2, H / 3 | 0), { type: THREE.HalfFloatType, samples: 4 })]
+    this.far.forEach((b) => b.dispose()); this.far = [new THREE.WebGLRenderTarget(Math.max(2, W * 0.6 | 0), Math.max(2, H * 0.6 | 0), { type: THREE.HalfFloatType, samples: 4 })]
     this.size.set(W, H, 1); this.camera.aspect = w / h
   }
 

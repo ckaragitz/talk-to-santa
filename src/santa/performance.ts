@@ -19,7 +19,7 @@ const POSE = {
   cheek: { p: [11.5, -13.5, 14], d: [-0.28, 0.93, -0.12], n: [-0.86, -0.1, -0.48], c: 'flat' }, lips: { p: [6.4, -17.5, 21.5], d: [-0.42, 0.88, -0.2], n: [-0.72, -0.2, -0.65], c: 'point' }, kiss: { p: [8.5, -15, 21.5], d: [-0.8, 0.52, -0.3], n: [-0.25, 0.2, -0.95], c: 'flat' }, kissOut: { p: [15, -19, 38], d: [-0.12, 0.55, 0.83], n: [-0.1, 0.83, -0.55], c: 'open' },
   eyes: { p: [8.4, -9, 18.5], d: [-0.42, 0.9, -0.08], n: [-0.12, 0, -1], c: 'flat' }, beard: { p: [10.5, -24, 22], d: [-0.72, 0.62, -0.15], n: [-0.3, 0.1, -0.95], c: 'soft' }, clapA: { p: [8, -29, 31], d: [-0.3, 0.55, 0.78], n: [-0.95, -0.12, -0.22], c: 'flat' }, clapB: { p: [3.4, -28, 32], d: [-0.18, 0.55, 0.8], n: [-0.98, -0.1, -0.12], c: 'flat' },
   thumb: { p: [17, -22, 33], d: [-0.62, 0.05, 0.78], n: [-0.78, 0, -0.62], c: 'thumb' }, chat1: { p: [21, -34, 31], d: [-0.22, 0.28, 0.93], n: [-0.55, 0.82, 0.1], c: 'open', sp: 0.4 }, chat2: { p: [17, -30, 34], d: [-0.38, 0.38, 0.84], n: [-0.78, 0.4, -0.4], c: 'soft', sp: 0.3 }, chat3: { p: [25, -31, 29], d: [0.1, 0.35, 0.92], n: [-0.35, 0.93, -0.1], c: 'open', sp: 0.5 },
-  hush: { p: [5.4, -20.2, 21], d: [-0.30, 0.95, -0.05], n: [-0.95, -0.28, 0.05], c: 'point' }, spec: { p: [11.5, -11, 19], d: [-0.62, 0.74, -0.22], n: [-0.55, -0.35, -0.75], c: 'pinch' }, hatTip: { p: [15, -1, 15], d: [-0.5, 0.82, -0.25], n: [-0.78, -0.5, -0.3], c: 'pinch' }, ear: { p: [15.5, -9, 9], d: [-0.2, 0.96, 0.12], n: [-0.55, 0, 0.83], c: 'cup' }, stretch: { p: [31, 3, 12], d: [0.3, 0.95, 0], n: [-0.6, 0.1, 0.8], c: 'fist' },
+  hush: { p: [5.4, -20.2, 21], d: [-0.30, 0.95, -0.05], n: [-0.95, -0.28, 0.05], c: 'point' }, spec: { p: [13.8, -4.8, 18.8], d: [-0.62, 0.74, -0.22], n: [-0.55, -0.35, -0.75], c: 'pinch' }, hatTip: { p: [15, -1, 15], d: [-0.5, 0.82, -0.25], n: [-0.78, -0.5, -0.3], c: 'pinch' }, ear: { p: [15.5, -9, 9], d: [-0.2, 0.96, 0.12], n: [-0.55, 0, 0.83], c: 'cup' }, stretch: { p: [31, 3, 12], d: [0.3, 0.95, 0], n: [-0.6, 0.1, 0.8], c: 'fist' },
 } satisfies Record<string, P>
 type PoseName = keyof typeof POSE
 
@@ -37,8 +37,8 @@ interface Clip { dur: number; keys: Key[]; live?: (t: number, c: Performance) =>
 export type Mood = 'warm' | 'happy' | 'excited' | 'gentle' | 'curious' | 'proud' | 'sleepy' | 'surprised' | 'thinking' | 'laughing'
 const MOODS: Record<Mood, Shape> = {
   warm: { mouthSmile: 0.7, cheekSquint: 0.42, cheekRaiser: 0.2, browInnerUp: 0.34, browOuterUp: 0.24, eyeSquint: 0.08, mouthDimple: 0.2 }, happy: { mouthSmile: 0.92, cheekSquint: 0.75, cheekRaiser: 0.45, browInnerUp: 0.42, browOuterUp: 0.36, eyeSquint: 0.2, mouthDimple: 0.35, mouthUpperUp: 0.14 },
-  excited: { mouthSmile: 1.0, cheekSquint: 0.7, browInnerUp: 0.6, browOuterUp: 0.62, eyeWide: 0.42, mouthUpperUp: 0.25, jawOpen: 0.1, mouthLowerDown: 0.15 }, gentle: { mouthSmile: 0.5, cheekSquint: 0.36, browInnerUp: 0.55, eyeSquint: 0.26, mouthDimple: 0.2 }, curious: { mouthSmile: 0.4, browInnerUp: 0.5, browOuterUp_L: 0.75, browOuterUp_R: 0.3, eyeWide: 0.2, cheekSquint: 0.15 },
-  proud: { mouthSmile: 0.8, cheekSquint: 0.55, browOuterUp: 0.3, eyeSquint: 0.3, mouthPress: 0.15, mouthDimple: 0.4 }, sleepy: { mouthSmile: 0.42, eyeBlink: 0.28, browInnerUp: 0.4, cheekSquint: 0.2 }, surprised: { jawOpen: 0.34, mouthFunnel: 0.35, eyeWide: 0.72, browInnerUp: 0.85, browOuterUp: 0.8, mouthSmile: 0.2 }, thinking: { mouthSmile: 0.28, mouthLeft: 0.22, mouthPress: 0.2, browInnerUp: 0.3, browDown_L: 0.18, browOuterUp_R: 0.5, eyeSquint: 0.2 },
+  excited: { mouthSmile: 1.0, cheekSquint: 0.7, browInnerUp: 0.6, browOuterUp: 0.62, eyeWide: 0.42, mouthUpperUp: 0.25, jawOpen: 0.1, mouthLowerDown: 0.15 }, gentle: { mouthSmile: 0.64, cheekSquint: 0.36, browInnerUp: 0.55, eyeSquint: 0.26, mouthDimple: 0.2 }, curious: { mouthSmile: 0.62, browInnerUp: 0.5, browOuterUp_L: 0.75, browOuterUp_R: 0.3, eyeWide: 0.2, cheekSquint: 0.15 },
+  proud: { mouthSmile: 0.8, cheekSquint: 0.55, browOuterUp: 0.3, eyeSquint: 0.3, mouthPress: 0.15, mouthDimple: 0.4 }, sleepy: { mouthSmile: 0.55, eyeBlink: 0.28, browInnerUp: 0.4, cheekSquint: 0.2 }, surprised: { jawOpen: 0.34, mouthFunnel: 0.35, eyeWide: 0.72, browInnerUp: 0.85, browOuterUp: 0.8, mouthSmile: 0.2 }, thinking: { mouthSmile: 0.28, mouthLeft: 0.22, mouthPress: 0.2, browInnerUp: 0.3, browDown_L: 0.18, browOuterUp_R: 0.5, eyeSquint: 0.2 },
   laughing: { mouthSmile: 1.0, jawOpen: 0.3, mouthUpperUp: 0.4, mouthLowerDown: 0.4, cheekSquint: 1.0, cheekRaiser: 0.7, eyeSquint: 0.75, browInnerUp: 0.35, noseSneer: 0.12, mouthStretch: 0.1 },
 }
 const SMILE = MOODS.happy, sin = Math.sin, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep
@@ -46,7 +46,7 @@ const laughAt = (a: number, b: number) => (t: number, c: Performance) => { if (t
 
 /** The quill's nib rides on the paper: down the names, then along her check mark. */
 const nib = (P: THREE.Vector3, Q: THREE.Quaternion, c: Performance) => {
-  const L = c.carried('list')!, lift = c.checkK > 0 && c.checkK < 1 ? 0 : 1.6, p = c.props.checkPoint(c.checkK); p.y += -8 * Math.sin(c.scan * Math.PI) * (c.checkK ? 0 : 1); p.z += lift; P.copy(p.applyQuaternion(L.Q).add(L.P)); Q.copy(aim([0.86, 0.12, -0.5], [0.46, 0.1, 0.88]))
+  const L = c.carried('list')!, lift = c.checkK > 0 && c.checkK < 1 ? 0 : 1.6, p = c.props.checkPoint(c.checkK); p.y += -5 * Math.sin(c.scan * Math.PI) * (c.checkK ? 0 : 1); p.z += lift; P.copy(p.applyQuaternion(L.Q).add(L.P)); Q.copy(aim([0.86, 0.12, -0.5], [0.46, 0.1, 0.88]))
 }
 
 const CLIPS: Record<string, Clip> = {
@@ -69,7 +69,7 @@ const CLIPS: Record<string, Clip> = {
   shake_head: { dur: 1.4, keys: [{ t: 0, face: { ...MOODS.gentle, mouthPress: 0.2 } }], live: (t, c) => { c.nodY = 0.2 * sin(t * 9) * sm(t, 0, 0.12) * (1 - sm(t, 0.9, 1.35)) } },
   lean_in: { dur: 2.6, keys: [{ t: 0, face: MOODS.curious, head: [0.04, 0, 0.1], lean: 0.13 }, { t: 2.1, lean: 0 }] },
   listen: { dur: 2.4, keys: [{ t: 0, R: 'ear', face: MOODS.curious, head: [0.02, 0.18, 0.12], lean: 0.1 }, { t: 2.0, R: 'desk', lean: 0 }] },
-  glasses: { dur: 1.8, keys: [{ t: 0, R: 'spec', face: { ...MOODS.curious, noseSneer: 0.3 }, head: [0.1, 0, 0] }, { t: 0.8, R: { ...POSE.spec, p: [11.2, -10, 18.6] }, head: [0, 0, 0], face: MOODS.warm }, { t: 1.3, R: 'desk' }] },
+  glasses: { dur: 1.8, keys: [{ t: 0, R: 'spec', face: { ...MOODS.curious, noseSneer: 0.3 }, head: [0.1, 0, 0] }, { t: 0.8, R: { ...POSE.spec, p: [13.5, -3.7, 18.4] }, head: [0, 0, 0], face: MOODS.warm }, { t: 1.3, R: 'desk' }] },
   hat: { dur: 2.0, keys: [{ t: 0, L: 'hatTip', face: MOODS.proud }, { t: 0.7, head: [0.2, 0, 0.06] }, { t: 1.2, head: [0, 0, 0] }, { t: 1.6, L: 'desk' }] },
   yawn: { dur: 3.6, keys: [{ t: 0, L: 'stretch', R: 'stretch', face: { jawOpen: 0.85, mouthFunnel: 0.3, eyeBlink: 0.9, browInnerUp: 0.8, noseSneer: 0.3 }, head: [-0.2, 0, 0.06], lean: -0.06 }, { t: 2.0, face: { ...MOODS.sleepy, mouthSmile: 0.8 }, L: 'desk', R: 'desk', head: [0.05, 0, 0] }] },
   dance: { dur: 4.4, keys: [{ t: 0, L: 'chat2', R: 'chat2', face: MOODS.excited }, { t: 3.9, L: 'desk', R: 'desk' }], live: (t, c) => { const k = sm(t, 0, 0.3) * (1 - sm(t, 3.8, 4.3)), w = t * 7.2; c.twist = 0.10 * sin(w) * k; c.nodZ = 0.13 * sin(w + 0.4) * k; c.bob = 0.9 * Math.abs(sin(w)) * k; c.nudge('Left', [0, 5 * sin(w) * k, 3 * sin(w * 0.5)]); c.nudge('Right', [0, -5 * sin(w) * k, 3 * sin(w * 0.5)]) } },
@@ -130,11 +130,13 @@ class Spring { x = 0; v = 0; constructor(public w = 9, x = 0) { this.x = x } to(
 interface Lock { get: () => Grip; k: number; dir: 1 | -1; dur: number; name: string }
 
 class HandSprings {
+  /** how far out a free hand may go and still be on screen; a phone is narrow */
+  static limit = 99
   s = Array.from({ length: 15 }, () => new Spring(9)); goal: P = DESK; off: V3 = [0, 0, 0]; tilt = 0; lock: Lock | null = null; target = new THREE.Vector3(); contact = 0
   constructor(readonly side: 1 | -1) { this.vals(DESK).forEach((v, i) => (this.s[i].x = v)) }
   vals(p: P) { return [...p.p, ...p.d, ...p.n, ...CURLS[p.c ?? 'soft'], p.sp ?? 0] }
   step(dt: number, out: HandPose) {
-    const target = this.vals(this.goal), w = 9.5 * (this.goal.k ?? 1), m = this.side, v = this.s.map((q, i) => q.to(target[i], dt, i < 3 ? w : w * 1.15))
+    const target = this.vals(this.goal); if (this.goal !== DESK) target[0] = Math.min(target[0], HandSprings.limit); const w = 9.5 * (this.goal.k ?? 1), m = this.side, v = this.s.map((q, i) => q.to(target[i], dt, i < 3 ? w : w * 1.15))
     // travelling hands arc outward and up a little, so they never slide through his tummy
     const sp = Math.min(1, Math.hypot(this.s[0].v, this.s[1].v, this.s[2].v) / 120)
     out.p.set(m * (v[0] + sp * 1.2) + this.off[0], v[1] + this.off[1], v[2] + this.off[2] + sp * 3.2)
@@ -211,6 +213,8 @@ export class Performance {
   private free(side: Side, dur = 0.42) { const l = this.hand(side).lock; if (l) { l.dir = -1; l.dur = dur } }
   /** Largest distance (cm) between a closed hand and the thing it is holding. Used by the tests. */
   contactError() { let e = 0; for (const [h, s] of [[this.L, 'Left'], [this.R, 'Right']] as const) if (h.contact) { const w = new THREE.Vector3().setFromMatrixPosition(this.santa.body.bone(s + 'Hand').matrixWorld).applyMatrix4(this.chestInv); e = Math.max(e, w.distanceTo(h.target)) } return e }
+  /** Tell him how much of the world his camera can see. */
+  set reachable(x: number) { HandSprings.limit = Math.max(15, x - 7.5) }
   look(x: number, y: number, dur: number) { this.gaze = [x, y, 0]; this.gazeUntil = this.t + dur }
 
   private ho0 = -9; private ho1 = -9

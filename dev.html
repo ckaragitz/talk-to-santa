@@ -20,7 +20,7 @@ if (q.has('clip')) {
   if (q.has('dry')) { for (const [n] of jobs) { f.play(n); for (let k = 0; k < 900 && f.current; k++) step(); for (let k = 0; k < 30; k++) step() } document.title = 'ready'; throw 'sheet done' }
   for (const [n, at] of jobs) {
     if (n.indexOf('elf-') === 0) { f.elves[n.slice(4)](1, true) } else f.play(n); let t = 0
-    for (const a of at) { while (t < a - 1e-6) { step(); t += 1 / 60 } if (!q.get('zoom')) frame(s, cw / ch, q.has('close') ? +q.get('close') : f.close); if (q.has('sharp')) s.stage.background.uFarSharp.value = 1; s.stage.render(3 + t); g.drawImage(c, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(`${n} ${a}s`, (i % cols) * cw + 8, Math.floor(i / cols) * ch + 18); i++ }
+    for (const a of at) { while (t < a - 1e-6) { step(); t += 1 / 60 } if (!q.get('zoom')) f.reachable = frame(s, cw / ch, q.has('close') ? +q.get('close') : f.close, +(q.get('lift') || 0)); if (q.has('sharp')) s.stage.background.uFarSharp.value = 1; s.stage.render(3 + t); g.drawImage(c, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(`${n} ${a}s`, (i % cols) * cw + 8, Math.floor(i / cols) * ch + 18); i++ }
     for (let k = 0; k < 400 && (f.current || k < 70); k++) step()
   }
   document.body.innerHTML = ''; document.body.style.overflow = 'auto'; sheet.style.display = 'block'; sheet.style.width = sheet.width + 'px'; sheet.style.height = 'auto'; document.body.append(sheet); window.S = s; window.F = f; document.title = 'ready'; throw 'sheet done'
