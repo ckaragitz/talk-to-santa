@@ -46,7 +46,7 @@ test('every Ho Ho Ho is a real belly laugh', () => { assert.equal(direct('Ho ho 
 test('the guard against a wider set of lines', () => {
   // a few subtle lines cannot be told apart by words alone; Santa's instructions carry those. This keeps the count from growing.
   const blocked = [...ok, ...ok2].filter((s) => check(s)), missed = [...bad, ...bad2].filter((s) => !check(s))
-  assert.ok(blocked.length <= 3, `good lines blocked: ${blocked.join(' | ')}`); assert.ok(missed.length <= 9, `bad lines missed: ${missed.join(' | ')}`)
+  assert.ok(blocked.length <= 3, `good lines blocked: ${blocked.join(' | ')}`); assert.ok(missed.length <= 5, `bad lines missed: ${missed.join(' | ')}`)
 })
 test('a hurt or frightened child never gets a joke', () => { for (const s of ['he told me to keep a secret', 'my arm hurts', 'I am scared']) assert.match(safeLine(turn({ kind: 'said', text: s })).text, /right here, sweetheart/); assert.match(safeLine('<child_says>cookie</child_says>').text, /!/) })
 test('stray and unfinished marks never swallow his words or get read aloud', () => {
