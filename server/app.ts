@@ -7,7 +7,8 @@ import { earsToken, JOLLY, jollyTakes, speak, voiceId, type Chunk } from './voic
 const COOKIE = 'santa_family', DAYS = 60
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } })
 const fail = (status: number, error: string) => json({ error }, status)
-const ip = (r: Request) => (r.headers.get('x-real-ip') ?? r.headers.get('x-forwarded-for')?.split(',')[0] ?? 'local').trim()
+/** Vercel sets x-real-ip itself. Elsewhere only the last hop, added by the host's own proxy, can be believed. */
+const ip = (r: Request) => ((process.env.VERCEL ? r.headers.get('x-real-ip') : null) ?? r.headers.get('x-forwarded-for')?.split(',').at(-1) ?? 'local').trim()
 const family = (r: Request) => { const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(r.headers.get('cookie') ?? ''); return !!config.familyCode && !!m && !!verify('family', m[1]) }
 
 async function body(r: Request, max: number): Promise<any> {
@@ -25,8 +26,9 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
 
   'POST enter': async (r) => {
     if (!config.familyCode) return fail(503, 'not_ready')
-    if (limited('enter:' + ip(r), 8, 600) || limited('enter:*', 80, 600)) return fail(429, 'slow_down')
-    const { code } = await body(r, 2000); if (!codeMatches(code)) { await new Promise((q) => setTimeout(q, 400)); return fail(401, 'wrong_code') }
+    // only wrong guesses use up the shared allowance, and one address can make very few of them
+    if (limited('enter:' + ip(r), 8, 600) || limited('enter:*', 200, 600, true)) return fail(429, 'slow_down')
+    const { code } = await body(r, 2000); if (!codeMatches(code)) { limited('enter:*', 200, 600); await new Promise((q) => setTimeout(q, 400)); return fail(401, 'wrong_code') }
     return json({ open: true }, 200, { 'set-cookie': `${COOKIE}=${sign('family', {}, DAYS * 86400)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; SameSite=Strict${config.secure ? '; Secure' : ''}` })
   },
 
@@ -44,7 +46,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
   'GET jolly': async () => { if (!config.elevenKey) return fail(503, 'not_ready'); const takes = await jollyTakes(); return json({ takes }, 200, takes.length === JOLLY.length ? { 'cache-control': 'private, max-age=86400' } : {}) },
 
   'POST say': async (r) => {
-    const b = await body(r, 12_000), call = verify<{ sid: string }>('call', b.token); if (!call) return fail(401, 'call_over')
+    const b = await body(r, 80_000), call = verify<{ sid: string }>('call', b.token); if (!call) return fail(401, 'call_over')
     let text: string
     if (b.hello) { const h = verify<{ sid: string; text: string }>('hello', b.hello); if (!h || h.sid !== call.sid) return fail(400, 'bad_request'); text = h.text }
     else { const h = b.heard as Heard; if (!h || !['said', 'babble', 'quiet', 'note', 'ending'].includes(h.kind) || ((h.kind === 'said' || h.kind === 'note') && !plain(h.text))) return fail(400, 'bad_request'); text = turn(h) }
@@ -56,7 +58,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
 
   'POST photo': async (r) => {
     if (!config.anthropicKey) return fail(503, 'not_ready')
-    if (limited('photo:' + ip(r), 12, 3600)) return fail(429, 'slow_down')
+    if (limited('photo:' + ip(r), 12, 3600) || limited('photo:*', 30, 3600)) return fail(429, 'slow_down')
     const { image, type } = await body(r, 4_300_000)
     if (typeof image !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(image) || !['image/jpeg', 'image/png', 'image/webp'].includes(type)) return fail(400, 'bad_request')
     const m = await claude().messages.create({
@@ -69,9 +71,11 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
   },
 }
 
+const newest = new Map<string, number>(); let turns = 0
 /** Santa's reply as lines of JSON: words, stage cues and sound, each sent the moment it exists. */
 function perform(sid: string, text: string, gone: AbortSignal, afterInterrupt: boolean, takes: boolean) {
   const stop = new AbortController(), t0 = performance.now(), ms: Record<string, number> = {}, mark = (k: string) => (ms[k] ??= Math.round(performance.now() - t0))
+  const me = ++turns; if (newest.size > 2000) newest.clear(); newest.set(sid, me)
   gone.addEventListener('abort', () => stop.abort(), { once: true })
   let done = false; const enc = new TextEncoder()
   const out = new ReadableStream<Uint8Array>({
@@ -94,7 +98,8 @@ function perform(sid: string, text: string, gone: AbortSignal, afterInterrupt: b
         await tail; emit({ t: 'done', ms })
       } catch (e) { if (!stop.signal.aborted) { console.error('turn failed:', (e as Error).message); await tail.catch(() => {}); emit({ t: 'over', why: 'error' }) } }
       clearTimeout(over); done = true; try { ctl.close() } catch { /* already closed */ }
-      if (stop.signal.aborted) await interrupt(sid)
+      // hung up on: stop the spending, unless her next words have already gone out and carry their own "stop"
+      if (stop.signal.aborted) { await new Promise((f) => setTimeout(f, 150)); if (newest.get(sid) === me) await interrupt(sid) }
     },
     cancel() { if (!done) stop.abort() },
   })

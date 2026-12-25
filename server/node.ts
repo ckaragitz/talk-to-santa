@@ -1,6 +1,7 @@
 /** Small production server for a container host such as Cloud Run. */
 import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { pipeline } from 'node:stream'
 import { extname, join, normalize, sep } from 'node:path'
 import { api, SECURITY } from './adapter.ts'
 
@@ -17,7 +18,7 @@ export const server = createServer((req, res) => {
   try { const s = statSync(file); if (s.isFile()) size = s.size } catch { /* not found */ }
   if (size < 0) { res.writeHead(404, SECURITY).end('Not found'); return }
   res.writeHead(200, { ...SECURITY, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': size, 'cache-control': path.startsWith('/built/') ? 'public, max-age=31536000, immutable' : path.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache' })
-  if (req.method === 'HEAD') res.end(); else createReadStream(file).on('error', () => res.destroy()).pipe(res)
+  if (req.method === 'HEAD') res.end(); else pipeline(createReadStream(file), res, () => {})
 })
 function decode(s: string) { try { return decodeURIComponent(s).replace(/\0/g, '') } catch { return '/404' } }
 server.listen(PORT, () => console.log(`Santa is listening on port ${PORT}`))

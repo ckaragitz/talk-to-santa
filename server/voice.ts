@@ -11,14 +11,16 @@ export const VOICE_BRIEF = 'Santa Claus. A very old, very jolly man with a deep,
 export const VOICE_SAMPLE = '[laughs] Ho, ho, ho! Merry Christmas, sweetheart! Oh, I am so very, very happy to see you! I am sitting by my big warm fire with a cup of hot cocoa. And do you know who is snoring in the snow? Rudolph! [laughs] Ho, ho, ho!'
 
 const OLD_AND_WARM = 'pqHfZKP75CvOlQylNhV4'
-const api = (path: string, init: RequestInit = {}) => fetch(config.elevenBase + path, { ...init, headers: { 'xi-api-key': config.elevenKey, 'content-type': 'application/json', ...init.headers } })
+/** Every request has an end: a sound that never comes must not hold up the rest of the call. */
+export const patience = { lookup: 4000, speech: 9000 }
+const api = (path: string, init: RequestInit = {}, ms = patience.lookup) => fetch(config.elevenBase + path, { ...init, signal: AbortSignal.any([AbortSignal.timeout(ms), ...(init.signal ? [init.signal] : [])]), headers: { 'xi-api-key': config.elevenKey, 'content-type': 'application/json', ...init.headers } })
 
 let found: { key: string; id: Promise<string> } | null = null
 /** The chosen voice, else a voice named Santa in the account, else an old, warm stock voice. */
 export function voiceId(): Promise<string> {
   if (config.voiceId) return Promise.resolve(config.voiceId)
   const key = config.elevenBase + config.elevenKey; if (found?.key === key) return found.id
-  const id = (async () => { try { const r = await api('/v1/voices'); if (r.ok) { const v = ((await r.json()) as any).voices as { voice_id: string; name: string }[]; const s = PREFER.map((n) => v.find((x) => x.name === n)).find(Boolean) ?? v.find((x) => /\bsanta\b|\bclaus\b/i.test(x.name)); if (s) return s.voice_id } } catch { /* use the stock voice */ } return OLD_AND_WARM })()
+  const id = (async () => { try { const r = await api('/v1/voices'); if (r.ok) { const v = ((await r.json()) as any).voices as { voice_id: string; name: string }[]; const s = PREFER.map((n) => v.find((x) => x.name === n)).find(Boolean) ?? v.find((x) => /\bsanta\b|\bclaus\b/i.test(x.name)); if (s) return s.voice_id } else found = null } catch { found = null /* ask again next time */ } return OLD_AND_WARM })()
   found = { key, id }; return id
 }
 
@@ -53,7 +55,7 @@ async function* voiced(text: string, o: Manner): AsyncGenerator<Chunk> {
   for (const model of [...new Set([config.voiceModel, 'eleven_flash_v2_5'])]) {
     const said = direct(text, model), ask = () => api(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream/with-timestamps?output_format=pcm_${RATE}`, {
       method: 'POST', signal: o.signal, body: JSON.stringify({ text: said, model_id: model, voice_settings: { stability: o.calm ? 0.6 : 0.42, similarity_boost: 0.85, style: 0.35, use_speaker_boost: true, speed: 0.92 }, ...(o.previous && !/^eleven_v[34]/.test(model) ? { previous_text: o.previous.slice(-200) } : {}) }),
-    })
+    }, patience.speech)
     // a lane can take a moment to clear, or another copy of this server may be using it: wait a moment rather than lose the sentence
     let r = await ask(); for (let n = 0; r.status === 429 && n < 7; n++) { await r.body?.cancel(); await nap(50 * 1.7 ** n, o.signal); r = await ask() }
     if (!r.ok || !r.body) { lastError = `voice ${r.status}`; await r.body?.cancel(); if (r.status === 401 || r.status === 402 || r.status === 429) break; continue }

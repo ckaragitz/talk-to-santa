@@ -31,7 +31,7 @@ export function sign(kind: string, data: Record<string, unknown>, seconds: numbe
   const body = b64(JSON.stringify({ ...data, k: kind, x: Math.floor(Date.now() / 1000) + seconds, r: b64(randomBytes(6)) })); return `${body}.${b64(mac(body))}`
 }
 export function verify<T>(kind: string, token: unknown): (T & { x: number }) | null {
-  if (typeof token !== 'string' || token.length > 2000) return null
+  if (typeof token !== 'string' || token.length > 60_000) return null
   const [body, sig, extra] = token.split('.'); if (!body || !sig || extra !== undefined) return null
   const want = mac(body), got = Buffer.from(sig, 'base64url'); if (got.length !== want.length || !timingSafeEqual(got, want)) return null
   try { const d = JSON.parse(Buffer.from(body, 'base64url').toString()); return d.k === kind && d.x > Date.now() / 1000 ? d : null } catch { return null }
@@ -44,8 +44,9 @@ export function codeMatches(given: unknown) {
 
 /** Best-effort limiter. Serverless instances do not share it, so the real spending limits are the budget and daily cap. */
 const hits = new Map<string, number[]>()
-export function limited(id: string, max: number, seconds: number) {
+export function limited(id: string, max: number, seconds: number, peek = false) {
   const t = Date.now(), a = (hits.get(id) ?? []).filter((x) => t - x < seconds * 1000); if (hits.size > 5000) hits.clear()
-  if (a.length >= max) { hits.set(id, a); return true } a.push(t); hits.set(id, a); return false
+  if (a.length >= max) { hits.set(id, a); return true } if (peek) return false
+  a.push(t); hits.set(id, a); return false
 }
 export const resetLimits = () => hits.clear()
