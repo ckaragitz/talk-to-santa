@@ -6,7 +6,7 @@ const HOST = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime'
 /** Listens to the child: a live level meter, and words as they are spoken. */
 export class Ears {
   level = 0; /** seconds of voice heard since last cleared, and time since voice was last heard */ voiced = 0; silent = 99
-  muted = false; private floor = 0.006; private ws: WebSocket | null = null; private back: Int16Array[] = []; private shut = false; private tries = 0; private node: AudioWorkletNode | null = null; private src: MediaStreamAudioSourceNode | null = null; private rec: any = null
+  muted = false; private floor = 0.006; private ws: WebSocket | null = null; private back: Int16Array[] = []; private shut = false; private tries = 0; private node: AudioWorkletNode | null = null; private src: MediaStreamAudioSourceNode | null = null; private rec: any = null; private barred = false
   constructor(private ctx: AudioContext, private on: Hearing, private url = (window as any).__EARS_URL__ ?? HOST) {}
 
   async open(stream: MediaStream, token: string | null, callToken: string, terms: string[]) {
@@ -25,29 +25,29 @@ export class Ears {
     try {
       token ??= (await call<{ ears: string }>('ears', { token: callToken })).ears
       const q = new URLSearchParams({ model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'turn_prediction', end_of_turn_silence_ms: '900', eager_end_of_turn_threshold: '0.6', filter_background_audio: 'true', no_verbatim: 'true' }); for (const t of terms) q.append('keyterms', t)
-      const ws = (this.ws = new WebSocket(`${this.url}?${q}`)); let ok = false
+      const ws = (this.ws = new WebSocket(`${this.url}?${q}`)); let ok = false; const slow = setTimeout(() => { if (!ok) ws.close() }, 6000)
       ws.onmessage = (e) => { let m: any; try { m = JSON.parse(e.data) } catch { return } const t = String(m.text ?? '').trim()
         switch (m.message_type) {
-          case 'session_started': ok = true; this.tries = 0; this.on.state(true); break
+          case 'session_started': { ok = true; clearTimeout(slow); this.tries = 0; const r = this.rec; this.rec = null; r?.abort?.(); this.on.state(true); break } // the good ears are back
           case 'partial_transcript': if (t) this.on.partial(t); break
           case 'eager_end_of_turn': if (t) this.on.eager(t); break
           case 'turn_resumed': this.on.resumed(); break
           case 'committed_transcript': case 'committed_transcript_with_timestamps': if (t) this.on.final(t); break
         } }
-      ws.onclose = () => { if (this.ws === ws) this.ws = null; if (!this.shut) this.retry(callToken, terms, ok) }
+      ws.onclose = () => { clearTimeout(slow); if (this.ws === ws) this.ws = null; if (!this.shut) this.retry(callToken, terms, ok) }
     } catch { this.retry(callToken, terms, false) }
   }
   private retry(callToken: string, terms: string[], was: boolean) {
     if (this.shut) return
-    if (!was) this.tries++; if (this.tries >= 3) { this.on.state(false); if (this.browserEars()) return }
-    if (this.tries < 8) setTimeout(() => void this.connect(null, callToken, terms), Math.min(8000, 250 * 2 ** this.tries))
+    if (!was) this.tries++; if (this.tries >= 3 && !this.browserEars()) this.on.state(false)
+    setTimeout(() => void this.connect(null, callToken, terms), Math.min(8000, 250 * 2 ** this.tries)) // never give up while the call lasts
   }
   /** If the good ears are unreachable, use the ones built into the browser. */
   private browserEars() {
-    const R = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition; if (!R || this.rec) return !!this.rec
+    const R = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition; if (!R || this.rec || this.barred) return !!this.rec
     const r = (this.rec = new R()); r.continuous = true; r.interimResults = true; r.lang = navigator.language
     r.onresult = (e: any) => { const x = e.results[e.results.length - 1], t = x[0].transcript.trim(); if (t && !this.muted) (x.isFinal ? this.on.final(t) : this.on.partial(t)) }
-    r.onstart = () => this.on.state(true); r.onend = () => { if (!this.shut && this.rec) setTimeout(() => { try { r.start() } catch { /* still running */ } }, 300) }; r.onerror = (e: any) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { this.rec = null; this.on.state(false) } }
+    r.onstart = () => this.on.state(true); r.onend = () => { if (!this.shut && this.rec === r) setTimeout(() => { if (this.rec === r) try { r.start() } catch { /* still running */ } }, 300) }; r.onerror = (e: any) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { this.rec = null; this.barred = true; this.on.state(false) } }
     try { r.start(); return true } catch { this.rec = null; return false }
   }
   close() { this.shut = true; this.ws?.close(); this.ws = null; this.src?.disconnect(); this.node?.disconnect(); const r = this.rec; this.rec = null; r?.abort?.() }

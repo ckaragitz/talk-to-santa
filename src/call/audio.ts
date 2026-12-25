@@ -6,7 +6,7 @@ export type Foley = 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
 
 export class Sound {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' })
-  readonly out: GainNode; private bus: GainNode; private meter: AnalyserNode; private buf = new Float32Array(512); private fx: GainNode; private ringing = 0
+  readonly out: GainNode; private bus: GainNode; private meter: AnalyserNode; private buf = new Float32Array(512); private fx: GainNode; private ringing = 0; private bell: GainNode | null = null
   constructor() {
     const c = this.ctx; this.out = c.createGain(); this.out.connect(c.destination)
     // his chest and the wooden room: a little low warmth, a touch of clarity, and a short soft echo
@@ -37,10 +37,11 @@ export class Sound {
   }
   /** "Jingle Bells" on a little music box, round and round until someone answers. */
   ring() {
-    const notes: [number, number][] = [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4]], beat = 0.21; let at = this.ctx.currentTime + 0.05; const id = ++this.ringing
-    const round = () => { if (this.ringing !== id) return; for (const [m, d] of notes) { const f = 440 * 2 ** ((m + 5 - 69) / 12); this.tone(f, at, 0.7, 0.16); this.tone(f * 2, at, 0.4, 0.05); this.tone(f * 4.02, at, 0.16, 0.025); if (d >= 1) { this.tone(4200, at, 0.07, 0.012); this.tone(5300, at, 0.06, 0.01) } at += d * beat } at += beat * 3; setTimeout(round, Math.max(0, (at - this.ctx.currentTime - 0.4) * 1000)) }; round()
+    const notes: [number, number][] = [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4]], beat = 0.21; let at = this.ctx.currentTime + 0.05; const id = ++this.ringing, bell = (this.bell = this.ctx.createGain()); bell.gain.value = 0.5; bell.connect(this.out)
+    const round = () => { if (this.ringing !== id) return; for (const [m, d] of notes) { const f = 440 * 2 ** ((m + 5 - 69) / 12); this.tone(f, at, 0.7, 0.16, 'sine', bell); this.tone(f * 2, at, 0.4, 0.05, 'sine', bell); this.tone(f * 4.02, at, 0.16, 0.025, 'sine', bell); if (d >= 1) { this.tone(4200, at, 0.07, 0.012, 'sine', bell); this.tone(5300, at, 0.06, 0.01, 'sine', bell) } at += d * beat } at += beat * 3; setTimeout(round, Math.max(0, (at - this.ctx.currentTime - 0.4) * 1000)) }; round()
   }
-  stopRing() { if (!this.ringing) return; this.ringing++; const g = this.fx.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.08); g.setValueAtTime(0.5, t + 0.95) }
+  /** The notes already queued go silent with their own volume knob, so they cannot come back over his hello. */
+  stopRing() { const b = this.bell; this.ringing++; this.bell = null; if (!b) return; const t = this.ctx.currentTime; b.gain.setValueAtTime(0.5, t); b.gain.linearRampToValueAtTime(0, t + 0.08); setTimeout(() => b.disconnect(), 200) }
   chime(up: boolean) { const t = this.ctx.currentTime + 0.02; (up ? [659, 988, 1319] : [784, 587, 440]).forEach((f, i) => this.tone(f, t + i * 0.11, 0.35, 0.1, 'sine', this.out)) }
 }
 
@@ -71,7 +72,9 @@ export class Utterance {
   append(t: Take, cues: Cue[]) { this.segs = this.segs.filter(Boolean); for (const x of this.segs) x.ended = true; const i = this.segs.length; this.seg(i, t.text, cues); this.take(i, t) }
   take(i: number, t: Take) { this.sound(i, pcm(t.audio), t.timing); this.end(i) }
   end(i: number) { if (this.segs[i]) this.segs[i].ended = true; this.pump() }
-  close() { this.closed = true; this.pump() }
+  close() { this.closed = true; this.segs = Array.from(this.segs, (s) => s ?? { skip: 0, awake: false, text: '', cues: [], parts: [], len: 0, timing: { chars: [], start: [], end: [] }, track: [], ended: true, wait: [] }); for (const s of this.segs) s.ended = true; this.pump() }
+  /** Keep quiet a little longer, if he has not begun. */
+  hold() { if (!this.started) this.held = true }
   release() { if (this.held) { this.held = false; this.pump() } }
   get hasSound() { return this.segs.some((s) => s?.wait.length || s?.parts.length) }
 

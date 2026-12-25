@@ -12,10 +12,11 @@ type Screen = 'loading' | 'gate' | 'ready' | 'ringing' | 'live' | 'ended'
 const screen = (s: Screen) => { body.dataset.screen = s; sizeUp() }
 const SAY: Record<string, string> = {
   wrong_code: 'That is not the family code. Try again.', slow_down: 'Too many tries. Wait a few minutes, then try again.', offline: 'No internet connection. Check it, then try again.',
-  not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.',
+  not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
 
+let entered = false
 let santa: Santa | null = null, actor: Performance | null = null, sound: Sound | null = null, talk: Talk | null = null, stream: MediaStream | null = null, takes: Promise<Take[]> | null = null, ticket: Promise<Ticket> | null = null, liveAt = 0, wake: any = null
 
 // ---------------------------------------------------------------- the picture
@@ -50,47 +51,50 @@ async function start() {
     santa = await Santa.load(canvas, '/assets/santa/', (f) => { $('track').style.width = `${Math.round(f * 100)}%` }); actor = new Performance(santa); sizeUp(); actor.props.setChild(family().name || 'You'); body.dataset.lit = ''; requestAnimationFrame(draw)
   } catch (e) { console.error(e); $('progress').textContent = 'This device could not show Santa. Try a newer browser.'; return }
   const s = await open; if (!s) { screen('ready'); $('ready-error').textContent = SAY.offline; return }
-  if (s.open) ready()
+  if (s.open || entered) ready()
 }
 function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly').then((j) => j.takes); takes.catch(() => { takes = null }) }
 
-$<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => { e.preventDefault(); const b = $('gate-form').querySelector('button')!; b.disabled = true; $('gate-error').textContent = ''; try { await call('enter', { code: $<HTMLInputElement>('code').value }); $<HTMLInputElement>('code').value = ''; if (santa) ready(); else screen('loading') } catch (x) { $('gate-error').textContent = explain(x) } b.disabled = false })
+$<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => { e.preventDefault(); const b = $('gate-form').querySelector('button')!; b.disabled = true; $('gate-error').textContent = ''; try { await call('enter', { code: $<HTMLInputElement>('code').value }); $<HTMLInputElement>('code').value = ''; entered = true; if (santa && 'lit' in body.dataset) ready(); else screen('loading') } catch (x) { $('gate-error').textContent = explain(x) } b.disabled = false })
 
 async function ring() {
-  const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''
+  const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''; const opener = $<HTMLButtonElement>('setup-open'); opener.disabled = true; if (sheet.open) { save(); sheet.close() }
   sound ??= new Sound(); void sound.resume(); if ('audioSession' in navigator) try { (navigator as any).audioSession.type = 'play-and-record' } catch { /* not supported */ }
   // the grown-up answers the browser's questions now, so the child never sees them
   const f = family(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone; ticket = call<Ticket>('call', { child: { name: f.name, say: f.say, brought: f.brought, wished: f.wished, about: f.about }, tz, laughed: true })
   const media = async () => { const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }; try { return await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: 'user', width: { ideal: 960 } } }) } catch { try { return await navigator.mediaDevices.getUserMedia({ audio }) } catch { return null } } }
+  const asked = media()
   try {
-    const [t, m] = await Promise.all([ticket, media()]); stream = m; await sound.resume()
-    talk = new Talk(actor!, sound, { words: (w, x) => { if (w === 'santa') caption(x) }, name: (n) => { remember({ name: n }); actor!.props.setChild(n) }, ended: (why) => over(why), hearing: (ok) => note(ok ? '' : stream ? 'Santa cannot hear right now. Hold the dots to whisper to him.' : 'The microphone is off. Hold the dots to whisper to Santa.'), timing: (ms) => { (window as any).santaTimings = [...((window as any).santaTimings ?? []), ms] } })
+    const [t, m] = await Promise.all([ticket, asked]); stream = m; await sound.resume()
+    talk = new Talk(actor!, sound, { words: (w, x) => { if (w === 'santa') caption(x) }, name: (n) => { remember({ name: n }); actor!.props.setChild(n) }, ended: (why) => over(why), hearing: (ok) => { deafNote = ok ? '' : stream ? 'Santa cannot hear right now. Hold the dots to whisper to him.' : 'The microphone is off. Hold the dots to whisper to Santa.'; notes() }, timing: (ms) => { (window as any).santaTimings = [...((window as any).santaTimings ?? []), ms] } })
     talk.load(await Promise.race([takes ?? [], new Promise<Take[]>((q) => setTimeout(q, 2500, []))]).catch(() => [])); takes?.then((x) => talk?.load(x)).catch(() => {}); talk.prepare(t)
-    const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; $('self').toggleAttribute('data-off', !v)
+    const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true)
     screen('ringing'); sound.ring(); actor!.play('wave')
-  } catch (e) { stream?.getTracks().forEach((x) => x.stop()); stream = null; talk = null; if (e instanceof NetError && e.code === 'locked') screen('gate'); else $('ready-error').textContent = explain(e) }
-  b.disabled = false
+  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') screen('gate'); else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
+  b.disabled = opener.disabled = false
 }
 async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
-function close() { talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); note('') }
+function close() { talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); muted = false; deafNote = ''; notes() }
 function over(why: 'bye' | 'budget' | 'trouble' | 'hung') { const n = family().name; close(); sound?.chime(false); $('ended-title').textContent = n ? `Merry Christmas, ${n}!` : 'Merry Christmas!'; $('ended-line').textContent = why === 'trouble' ? 'The snow is too thick for a call right now' : 'Santa went to feed the reindeer'; screen('ended'); if (actor) { actor.mood = 'happy'; actor.play('heart') } }
 
 // ---------------------------------------------------------------- during the call
 let fade = 0, capFade = 0
 function chrome() { body.dataset.chrome = ''; clearTimeout(fade); fade = window.setTimeout(() => { if (!glass.contains(document.activeElement) || document.activeElement === body || !(document.activeElement as HTMLElement).matches(':focus-visible')) delete body.dataset.chrome }, 4500) }
 function caption(t: string) { $('caption').textContent = t; clearTimeout(capFade); if (t) capFade = window.setTimeout(() => { $('caption').textContent = '' }, 2600 + t.length * 60) }
-function note(t: string) { $('note').textContent = t }
-function setMuted(m: boolean) { talk?.setMuted(m); $('mute').setAttribute('aria-pressed', String(m)); $('mute').setAttribute('aria-label', m ? 'Unmute' : 'Mute') }
+let muted = false, deafNote = ''
+function notes() { $('note').textContent = muted ? 'Santa cannot hear you. Hold the microphone to turn it back on.' : deafNote }
+function setMuted(m: boolean) { muted = m; talk?.setMuted(m); $('mute').setAttribute('aria-pressed', String(m)); $('mute').setAttribute('aria-label', m ? 'Hold to unmute' : 'Hold to mute'); notes() }
+function showCamera(on: boolean) { const v = stream?.getVideoTracks() ?? []; v.forEach((t) => { t.enabled = on }); $('self').toggleAttribute('data-off', !on || !v.length); $('video').setAttribute('aria-pressed', String(!on)); $('video').setAttribute('aria-label', on ? 'Turn camera off' : 'Turn camera on') }
 /** Little fingers tap everything, so the important buttons want a long press. A keyboard or switch works at once. */
 function hold(b: HTMLElement, go: () => void) {
   let t0 = 0, raf = 0; const stop = () => { t0 = 0; cancelAnimationFrame(raf); b.style.setProperty('--k', '0%') }
   const step = () => { const k = (performance.now() - t0) / 750; b.style.setProperty('--k', `${Math.min(100, k * 100)}%`); if (k >= 1) { stop(); go() } else raf = requestAnimationFrame(step) }
-  b.addEventListener('pointerdown', (e) => { if (e.button) return; t0 = performance.now(); raf = requestAnimationFrame(step) }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop); b.addEventListener('contextmenu', (e) => e.preventDefault()); b.addEventListener('click', (e) => { if (e.detail === 0) go() })
+  b.addEventListener('pointerdown', (e) => { if (e.button || t0) return; t0 = performance.now(); raf = requestAnimationFrame(step) }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop); b.addEventListener('contextmenu', (e) => e.preventDefault()); b.addEventListener('click', (e) => { if (e.detail === 0) go() })
 }
-glass.addEventListener('pointerdown', () => { if (body.dataset.screen === 'live') chrome() }); addEventListener('keydown', () => { if (body.dataset.screen === 'live') chrome() })
+glass.addEventListener('pointerdown', () => { if (body.dataset.screen === 'live') { chrome(); void sound?.resume() } }); addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheet.open) done(); shut() } if (body.dataset.screen === 'live') chrome() })
 $('ring').onclick = ring; $('accept').onclick = accept; $('decline').onclick = () => { close(); ready() }; $('again').onclick = () => { ready(); void ring() }
-$('mute').onclick = () => setMuted($('mute').getAttribute('aria-pressed') !== 'true')
-$('video').onclick = () => { const off = $('video').getAttribute('aria-pressed') !== 'true'; stream?.getVideoTracks().forEach((t) => { t.enabled = !off }); $('self').toggleAttribute('data-off', off || !stream?.getVideoTracks().length); $('video').setAttribute('aria-pressed', String(off)); $('video').setAttribute('aria-label', off ? 'Turn camera on' : 'Turn camera off') }
+hold($('mute'), () => setMuted(!muted))
+$('video').onclick = () => showCamera($('video').getAttribute('aria-pressed') === 'true')
 hold($('end'), () => over('hung')); hold($('helper'), () => { ($('help') as HTMLDialogElement).show(); chrome() })
 $('help-close').onclick = () => ($('help') as HTMLDialogElement).close(); const shut = () => ($('help') as HTMLDialogElement).close()
 $<HTMLFormElement>('whisper').addEventListener('submit', (e) => { e.preventDefault(); const i = $<HTMLInputElement>('w-text'), t = i.value.trim(); if (!t) return; i.value = ''; talk?.send({ kind: 'note', text: t }); shut() })
@@ -99,21 +103,23 @@ $('acts').onclick = (e) => { const n = (e.target as HTMLElement).dataset.act; if
 $('cap').onclick = () => { const c = !family().captions; remember({ captions: c }); body.toggleAttribute('data-captions', c); $('cap').setAttribute('aria-pressed', String(c)) }; $('cap').setAttribute('aria-pressed', String(family().captions))
 $('goodbye').onclick = () => { talk?.hurry(); shut() }
 document.querySelectorAll<HTMLElement>('button[data-view]').forEach((b) => { b.onclick = () => view(b.dataset.view as View) })
-document.addEventListener('visibilitychange', () => { if (body.dataset.screen !== 'live') return; talk?.setMuted(document.hidden || $('mute').getAttribute('aria-pressed') === 'true'); if (!document.hidden) { void sound?.resume(); (navigator as any).wakeLock?.request('screen').then((w: any) => { wake = w }).catch(() => {}) } })
-addEventListener('resize', sizeUp); new ResizeObserver(sizeUp).observe(glass); addEventListener('pagehide', () => { if (talk) close() })
+document.addEventListener('visibilitychange', () => { if (body.dataset.screen !== 'live') return; talk?.setMuted(document.hidden || muted); if (!document.hidden) { void sound?.resume(); (navigator as any).wakeLock?.request('screen').then((w: any) => { wake = w }).catch(() => {}) } })
+addEventListener('resize', sizeUp); new ResizeObserver(sizeUp).observe(glass); addEventListener('pagehide', () => { if (talk) { close(); screen('ready') } })
 { // the little picture of you snaps to a corner
   const p = $('self'); let x0 = 0, y0 = 0, dx = 0, dy = 0, X = 0, Y = 0, on = false, k = 1
   p.addEventListener('pointerdown', (e) => { on = true; x0 = e.clientX; y0 = e.clientY; k = glass.getBoundingClientRect().width / glass.clientWidth || 1; p.setPointerCapture(e.pointerId); p.classList.add('drag') })
   p.addEventListener('pointermove', (e) => { if (!on) return; dx = (e.clientX - x0) / k; dy = (e.clientY - y0) / k; p.style.translate = `${X + dx}px ${Y + dy}px` })
   const drop = () => { if (!on) return; on = false; p.classList.remove('drag'); const mx = glass.clientWidth - p.offsetWidth - 32, my = glass.clientHeight - p.offsetHeight - 150; X = X + dx < -mx / 2 ? -mx : 0; Y = Y + dy > my / 2 ? Math.max(0, my) : 0; dx = dy = 0; p.style.translate = `${X}px ${Y}px` }
-  p.addEventListener('pointerup', drop); p.addEventListener('pointercancel', drop)
+  p.addEventListener('pointerup', drop); p.addEventListener('pointercancel', drop); addEventListener('resize', () => { X = Y = dx = dy = 0; on = false; p.style.translate = '' }) // turning the phone brings it back
 }
 
 // ---------------------------------------------------------------- setting up
-const F = ['name', 'say', 'brought', 'wished', 'about'] as const, field = (n: string) => $<HTMLInputElement>('f-' + n), lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 40)
+const F = ['name', 'say', 'brought', 'wished', 'about'] as const, field = (n: string) => $<HTMLInputElement>('f-' + n), lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
 function fill() { const f = family(); for (const k of F) { const v = f[k]; field(k).value = Array.isArray(v) ? v.join('\n') : v } }
-function save() { remember({ name: field('name').value.trim(), say: field('say').value.trim(), brought: lines(field('brought').value), wished: lines(field('wished').value), about: field('about').value.trim() }); actor?.props.setChild(family().name || 'You') }
-const sheet = $<HTMLDialogElement>('setup'); $('setup-open').onclick = () => { fill(); $('setup-error').textContent = ''; sheet.show() }; const done = () => { save(); sheet.close(); ready() }; $('setup-close').onclick = done; $('setup-form').addEventListener('submit', (e) => { e.preventDefault(); done() }); $('setup-form').addEventListener('input', save)
+const MOST = 40
+function save() { const brought = lines(field('brought').value), wished = lines(field('wished').value); $('setup-error').textContent = Math.max(brought.length, wished.length) > MOST ? `Santa can remember the first ${MOST} lines of each list.` : ''
+  remember({ name: field('name').value.trim(), say: field('say').value.trim(), brought: brought.slice(0, MOST), wished: wished.slice(0, MOST), about: field('about').value.trim() }); actor?.props.setChild(family().name || 'You') }
+const sheet = $<HTMLDialogElement>('setup'); $('setup-open').onclick = () => { fill(); $('setup-error').textContent = ''; sheet.show() }; const done = () => { save(); sheet.close(); if (body.dataset.screen === 'ready') ready() }; $('setup-close').onclick = done; $('setup-form').addEventListener('submit', (e) => { e.preventDefault(); done() }); $('setup-form').addEventListener('input', save)
 $('forget').onclick = () => { forget(); fill(); actor?.props.setChild('You'); $('forget').textContent = 'Forgotten' }
 let into = ''; document.querySelectorAll<HTMLButtonElement>('.photo').forEach((b) => { b.onclick = () => { into = b.dataset.for!; $<HTMLInputElement>('photo').click() } })
 $<HTMLInputElement>('photo').onchange = async (e) => {
