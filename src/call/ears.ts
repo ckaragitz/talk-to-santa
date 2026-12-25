@@ -13,6 +13,8 @@ export class Ears {
     await this.ctx.audioWorklet.addModule('/mic.js'); this.src = this.ctx.createMediaStreamSource(stream); this.node = new AudioWorkletNode(this.ctx, 'mic', { numberOfOutputs: 0 })
     this.node.port.onmessage = (e) => this.heard(new Int16Array(e.data.pcm), e.data.level); this.src.connect(this.node); this.connect(token, callToken, terms)
   }
+  /** The microphone was taken away (a phone call, a headset) and is back: carry on with the new one. */
+  swap(stream: MediaStream) { if (this.shut || !this.node) return; this.src?.disconnect(); this.src = this.ctx.createMediaStreamSource(stream); this.src.connect(this.node) }
   private heard(p: Int16Array, rms: number) {
     if (this.muted || this.deaf) { this.level = 0; p.fill(0); this.silent += 0.05 }
     else { this.floor += (rms - this.floor) * (rms < this.floor ? 0.08 : 0.0025); const l = Math.max(0, Math.min(1, (rms - this.floor * 2.2) * 9)); this.level = Math.max(l, this.level * 0.8); if (l > 0.06) { this.voiced += 0.05; this.silent = 0 } else this.silent += 0.05 }
@@ -25,7 +27,7 @@ export class Ears {
   private async connect(token: string | null, callToken: string, terms: string[]) {
     if (this.shut) return
     try {
-      token ??= (await call<{ ears: string }>('ears', { token: callToken })).ears
+      token ??= (await call<{ ears: string }>('ears', { token: callToken })).ears; if (this.shut) return // hung up meanwhile
       const q = new URLSearchParams({ model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'turn_prediction', end_of_turn_silence_ms: '900', eager_end_of_turn_threshold: '0.6', filter_background_audio: 'true', no_verbatim: 'true' }); for (const t of terms) q.append('keyterms', t)
       const ws = (this.ws = new WebSocket(`${this.url}?${q}`)); let ok = false; const slow = setTimeout(() => { if (!ok) ws.close() }, 5000)
       ws.onmessage = (e) => { let m: any; try { m = JSON.parse(e.data) } catch { return } const t = String(m.text ?? '').trim()

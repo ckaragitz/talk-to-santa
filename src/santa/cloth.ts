@@ -5,16 +5,17 @@ import type { Uniforms } from './stage.ts'
 export type ClothKind = 'VELVET' | 'WOOL' | 'LEATHER' | 'GOLD' | 'FELT' | 'PAINT'
 
 /** Fabric shading shared by the hat, coat, gloves, belt and buckle. Skinned when used on a SkinnedMesh. */
-export function cloth(kind: ClothKind, u: Uniforms, tex: { normal?: THREE.Texture; tint?: THREE.Texture } = {}, opts: { ao?: boolean; hat?: THREE.IUniform; scale?: number; color?: THREE.ColorRepresentation; rough?: number; jiggle?: boolean } = {}) {
+export function cloth(kind: ClothKind, u: Uniforms, tex: { normal?: THREE.Texture; tint?: THREE.Texture } = {}, opts: { ao?: boolean; hat?: THREE.IUniform; scale?: number; color?: THREE.ColorRepresentation; rough?: number; jiggle?: boolean; /** how far each arm has left its resting place: left, right */ lift?: THREE.IUniform<THREE.Vector2> } = {}) {
   const defines: Record<string, number> = { [kind]: 1 }
   if (tex.normal) defines.NMAP = 1
   if (opts.ao) defines.AO = 1
   if (opts.hat) defines.HAT = 1
   if (tex.tint) defines.TINT = 1
   if (opts.jiggle) defines.JIG = 1
+  if (opts.lift) defines.LIFT = 1
   return new THREE.ShaderMaterial({
     name: 'cloth-' + kind, defines, side: THREE.DoubleSide,
-    uniforms: { ...u, uN: { value: tex.normal ?? null }, uTint: { value: tex.tint ?? null }, uScale: { value: opts.scale ?? 1 }, uHat: opts.hat ?? { value: null }, uCol: { value: new THREE.Color(opts.color ?? '#ffffff') }, uRough: { value: opts.rough ?? 0.5 } },
+    uniforms: { ...u, uN: { value: tex.normal ?? null }, uTint: { value: tex.tint ?? null }, uScale: { value: opts.scale ?? 1 }, uHat: opts.hat ?? { value: null }, uLift: opts.lift ?? { value: null }, uCol: { value: new THREE.Color(opts.color ?? '#ffffff') }, uRough: { value: opts.rough ?? 0.5 } },
     vertexShader: CLOTH_VERT, fragmentShader: LIGHTS + NOISE + TANGENT + CLOTH_FRAG,
   })
 }
@@ -31,6 +32,9 @@ attribute vec4 aHat; uniform mat4 uHat[4];
 #ifdef JIG
 uniform vec3 uJig;
 #endif
+#ifdef LIFT
+uniform vec2 uLift;
+#endif
 void main() {
   vec3 transformed = position, objectNormal = normal;
   #ifdef JIG
@@ -42,6 +46,10 @@ void main() {
   vUv = uv; vR = position; vAo = 1.;
   #ifdef AO
     vAo = aAo;
+    #ifdef LIFT
+      // the soft shadows were painted with his arms at rest: when an arm lifts, its shadow goes with it
+      vAo = mix(vAo, max(vAo, .9), mix(uLift.y, uLift.x, smoothstep(-3., 3., position.x)) * smoothstep(4., 12., abs(position.x)));
+    #endif
   #endif
   #ifdef HAT
     mat4 m = uHat[0] * aHat.x + uHat[1] * aHat.y + uHat[2] * aHat.z + uHat[3] * aHat.w;
@@ -70,7 +78,7 @@ void main() {
     float nap = fbm(vUv * 3.1) * .6 + fbm(vUv * 9. + 4.) * .4;               // brushed pile
     vec3 alb = mix(vec3(.170, .0026, .0060), vec3(.255, .0050, .0095), smoothstep(.25, .75, nap)); float rough = .82, f0 = .035, shp = 2.2; vec3 shc = vec3(.40, .030, .034);
   #elif defined(WOOL)
-    nT.xy *= 1.15; vec3 Nd = normalize(frame(N, vP, vUv) * normalize(nT)); vec3 alb = vec3(.60, .58, .545) * (.80 + .2 * nT.z); float rough = .9, f0 = .03, shp = 1.6; vec3 shc = vec3(.22);
+    nT.xy *= 1.15; vec3 Nd = normalize(frame(N, vP, vUv) * normalize(nT)); vec3 alb = vec3(.72, .70, .66) * (.80 + .2 * nT.z); float rough = .9, f0 = .03, shp = 1.6; vec3 shc = vec3(.22);
   #elif defined(LEATHER)
     nT.xy *= .7; vec3 Nd = normalize(frame(N, vP, vUv) * normalize(nT)); vec3 alb = vec3(.020, .016, .014); float rough = .36, f0 = .05, shp = 6.; vec3 shc = vec3(.01);
   #elif defined(GOLD)

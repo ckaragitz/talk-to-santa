@@ -10,10 +10,11 @@ import { Talk, type Ticket } from './call/talk.ts'
 import { Eyes } from './call/eyes.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, body = document.body
+/** a second tap must not land on whatever has just appeared under the finger */ let settled = 0
 type Screen = 'loading' | 'gate' | 'ready' | 'ringing' | 'live' | 'ended'
-const snow = new Snow($<HTMLCanvasElement>('snow')), screen = (s: Screen) => { body.dataset.screen = s; delete body.dataset.door; if (s === 'gate') snow.start(); else snow.stop(); sizeUp() }
+const snow = new Snow($<HTMLCanvasElement>('snow')), screen = (s: Screen) => { if (body.dataset.screen !== s && s !== 'gate') settled = performance.now() + (s === 'ended' ? 2000 : 500); body.dataset.screen = s; delete body.dataset.door; if (s === 'gate') snow.start(); else snow.stop(); sizeUp() }
 const SAY: Record<string, string> = {
-  wrong_code: 'That is not the code. Give it another try!', slow_down: 'Too many tries. Wait a few minutes, then try again.', offline: 'No internet connection. Check it, then try again.',
+  wrong_code: 'That is not the code. Give it another try!', slow_down: 'That was a lot of tries. Take a break, then try again.', offline: 'No internet connection. Check it, then try again.',
   not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_photos_today: 'Santa has read enough photos for today. Please type the list.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
@@ -49,16 +50,19 @@ async function start() {
   view(family().view); body.toggleAttribute('data-captions', family().captions)
   const open = call<{ open: boolean; ready: Record<string, boolean> }>('status').catch(() => null)
   screen('gate') // the code is asked for on every visit
-  try {
-    santa = await Santa.load(canvas, '/assets/santa/', (f) => { $('track').style.width = `${Math.round(f * 100)}%` }); actor = new Performance(santa); sizeUp(); actor.props.setChild(family().name || 'You'); actor.mood = 'happy'; body.dataset.lit = ''; requestAnimationFrame(draw)
-  } catch (e) { console.error(e); $('progress').textContent = 'This device could not show Santa. Try a newer browser.'; return }
+  for (let n = 1; !santa; n++) try {
+    santa = await Santa.load(canvas, '/assets/santa/', (f) => { far = Math.round(f * 100); if (entered && body.dataset.screen === 'gate') coming() }); actor = new Performance(santa); sizeUp(); actor.props.setChild(family().name || 'You'); actor.mood = 'happy'; body.dataset.lit = ''; requestAnimationFrame(draw)
+  } catch (e) { // usually the connection: say so at the door, and keep trying
+    console.error(e); stuck = n > 3 ? 'Santa cannot get through. Check the connection, or try another browser.' : 'The snow is slowing Santa down. Trying again…'; coming(); await new Promise((q) => setTimeout(q, Math.min(15_000, 1500 * 2 ** n))); stuck = ''; if (entered) coming(); else knock()
+  }
   if (entered) void comeIn(); else if (!(await open) && !entered) $('gate-error').textContent = SAY.offline
 }
 function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly?v=3').then((j) => j.takes); takes.catch(() => { takes = null }) }
 
+let far = 0, stuck = ''; const coming = () => { $('gate-sub').textContent = stuck || `Santa is coming to the door… ${far}%` }, knock = () => { $('gate-title').textContent = 'Knock, knock!'; $('gate-sub').textContent = 'Santa is home. Who is at the door?' }
 /** The right code: the bell rings, the doors swing open, and there he is. */
 async function comeIn() {
-  $('gate-title').textContent = 'Ho ho ho! Come in!'; $('gate-sub').textContent = santa && 'lit' in body.dataset ? '' : 'Santa is coming to the door…'
+  $('gate-title').textContent = 'Ho ho ho! Come in!'; if (santa && 'lit' in body.dataset) $('gate-sub').textContent = ''; else coming()
   if (!santa || !('lit' in body.dataset)) return // start() opens the door as soon as he is there
   if (body.dataset.screen !== 'gate' || matchMedia('(prefers-reduced-motion: reduce)').matches) { ready(); return }
   actor!.mood = 'excited'; actor!.play('wave'); body.dataset.door = 'open'; sound?.chime(true); sound?.foley('bells'); await new Promise((f) => setTimeout(f, 2100)); if (body.dataset.screen === 'gate') ready()
@@ -74,7 +78,7 @@ async function ring() {
   sound ??= new Sound(); void sound.resume(); if ('audioSession' in navigator) try { (navigator as any).audioSession.type = 'play-and-record' } catch { /* not supported */ }
   // the grown-up answers the browser's questions now, so the child never sees them
   const f = family(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone; ticket = call<Ticket>('call', { child: { name: f.name, say: f.say, brought: f.brought, wished: f.wished, about: f.about }, tz, laughed: true })
-  const media = async () => { const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }; try { return await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: 'user', width: { ideal: 960 } } }) } catch { try { return await navigator.mediaDevices.getUserMedia({ audio }) } catch { return null } } }
+  const media = async () => { const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }; try { return await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: 'user', width: { ideal: 960 } } }) } catch { try { return await navigator.mediaDevices.getUserMedia({ audio }) } catch { try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }) } catch { return null } } } }
   const asked = media()
   try {
     const [t, m] = await Promise.all([ticket, asked]); stream = m; await sound.resume()
@@ -82,9 +86,16 @@ async function ring() {
     talk = new Talk(actor!, sound, { see: () => eyes.still(), words: (w, x) => { if (w === 'santa') caption(x) }, name: (n) => { remember({ name: n }); actor!.props.setChild(n) }, ended: (why) => over(why), hearing: (ok) => { deafNote = ok ? '' : stream ? 'Santa cannot hear right now. Hold the dots to whisper to him.' : 'The microphone is off. Hold the dots to whisper to Santa.'; notes() }, timing: (ms) => { (window as any).santaTimings = [...((window as any).santaTimings ?? []), ms] } })
     talk.load(await Promise.race([takes ?? [], new Promise<Take[]>((q) => setTimeout(q, 2500, []))]).catch(() => [])); takes?.then((x) => talk?.load(x)).catch(() => {}); talk.prepare(t)
     const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true)
+    $('ring-note').textContent = m?.getAudioTracks().length ? '' : 'Santa will not hear anything: the microphone is off. Allow it in the browser, then call again.'; listenFor(m)
     screen('ringing'); sound.ring(); actor!.play('wave')
-  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; $('gate-title').textContent = 'Knock, knock!'; $('gate-sub').textContent = 'Santa is home. Who is at the door?'; screen('gate') } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
+  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; knock(); screen('gate') } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
   b.disabled = opener.disabled = false
+}
+/** A phone call or a headset can take the microphone away in the middle of a call. Ask for it back. */
+function listenFor(m: MediaStream | null) {
+  for (const t of m?.getAudioTracks() ?? []) t.onended = () => { if (stream !== m || !talk) return; deafNote = 'The microphone stopped. Trying to get it back…'; notes()
+    const again = async () => { if (stream !== m || !talk) return; try { const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (stream !== m || !talk) { a.getTracks().forEach((x) => x.stop()); return } m!.removeTrack(t); a.getAudioTracks().forEach((x) => m!.addTrack(x)); talk.relisten(m!); listenFor(m); deafNote = ''; notes() } catch { setTimeout(again, 3000) } }; void again() }
+  for (const t of m?.getVideoTracks() ?? []) t.onended = () => { if (stream === m) $('self').toggleAttribute('data-off', true) }
 }
 async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
 function close() { talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); muted = false; deafNote = ''; notes() }
@@ -97,21 +108,21 @@ function caption(t: string) { $('caption').textContent = t; clearTimeout(capFade
 let muted = false, deafNote = ''
 function notes() { $('note').textContent = muted ? 'Santa cannot hear you. Hold the microphone to turn it back on.' : deafNote }
 function setMuted(m: boolean) { muted = m; talk?.setMuted(m); $('mute').setAttribute('aria-pressed', String(m)); $('mute').setAttribute('aria-label', m ? 'Hold to unmute' : 'Hold to mute'); notes() }
-function showCamera(on: boolean) { const v = stream?.getVideoTracks() ?? []; v.forEach((t) => { t.enabled = on }); $('self').toggleAttribute('data-off', !on || !v.length); $('video').setAttribute('aria-pressed', String(!on)); $('video').setAttribute('aria-label', on ? 'Turn camera off' : 'Turn camera on') }
+function showCamera(on: boolean) { const v = stream?.getVideoTracks() ?? []; v.forEach((t) => { t.enabled = on }); $('self').toggleAttribute('data-off', !on || !v.length); $('video').setAttribute('aria-pressed', String(!on)); $('video').setAttribute('aria-label', !v.length ? 'No camera' : on ? 'Hold to turn the camera off' : 'Hold to turn the camera on') }
 /** Little fingers tap everything, so the important buttons want a long press. A keyboard or switch works at once. */
 /** The finger is still down when a held button acts. Letting go must not press whatever has appeared underneath, such as "Call again". */
-let finger = false; addEventListener('click', (e) => { if (finger && e.detail) { e.preventDefault(); e.stopImmediatePropagation() } }, true)
+let finger = false; addEventListener('click', (e) => { if ((finger || performance.now() < settled) && e.detail) { e.preventDefault(); e.stopImmediatePropagation() } }, true)
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { if (finger) setTimeout(() => { finger = false }, 350) }, true)
 addEventListener('pointerdown', () => { finger = false }, true)
 function hold(b: HTMLElement, go: () => void) {
   let t0 = 0, raf = 0; const stop = () => { t0 = 0; cancelAnimationFrame(raf); b.style.setProperty('--k', '0%') }
-  const step = () => { const k = (performance.now() - t0) / 750; b.style.setProperty('--k', `${Math.min(100, k * 100)}%`); if (k >= 1) { stop(); finger = true; go() } else raf = requestAnimationFrame(step) }
-  b.addEventListener('pointerdown', (e) => { if (e.button || t0) return; t0 = performance.now(); raf = requestAnimationFrame(step) }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop); b.addEventListener('contextmenu', (e) => e.preventDefault()); b.addEventListener('click', (e) => { if (e.detail === 0) go() })
+  const step = () => { const k = (performance.now() - t0) / 1200; b.style.setProperty('--k', `${Math.min(100, k * 100)}%`); if (k >= 1) { stop(); finger = true; go(); (document.activeElement as HTMLElement)?.closest('.hold') && (document.activeElement as HTMLElement).blur() } else raf = requestAnimationFrame(step) }
+  b.addEventListener('pointerdown', (e) => { if (e.button || t0 || performance.now() < settled) return; t0 = performance.now(); raf = requestAnimationFrame(step) }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop); b.addEventListener('contextmenu', (e) => e.preventDefault()); b.addEventListener('click', (e) => { if (e.detail === 0) go() })
 }
 glass.addEventListener('pointerdown', () => { if (body.dataset.screen === 'live') { chrome(); void sound?.resume() } }); addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheet.open) done(); shut() } if (body.dataset.screen === 'live') chrome() })
-$('ring').onclick = ring; $('accept').onclick = accept; $('decline').onclick = () => { close(); ready() }; $('again').onclick = () => { ready(); void ring() }
+$('ring').onclick = ring; $('accept').onclick = accept; $('decline').onclick = () => { close(); ready() }; hold($('again'), () => { ready(); void ring() })
 hold($('mute'), () => setMuted(!muted))
-$('video').onclick = () => showCamera($('video').getAttribute('aria-pressed') === 'true')
+hold($('video'), () => showCamera($('video').getAttribute('aria-pressed') === 'true'))
 hold($('end'), () => over('hung')); hold($('helper'), () => { ($('help') as HTMLDialogElement).show(); chrome() })
 $('help-close').onclick = () => ($('help') as HTMLDialogElement).close(); const shut = () => ($('help') as HTMLDialogElement).close()
 $<HTMLFormElement>('whisper').addEventListener('submit', (e) => { e.preventDefault(); const i = $<HTMLInputElement>('w-text'), t = i.value.trim(); if (!t) return; i.value = ''; talk?.send({ kind: 'note', text: t }); shut() })
@@ -138,7 +149,8 @@ function save() { const brought = lines(field('brought').value), wished = lines(
   remember({ name: field('name').value.trim(), say: field('say').value.trim(), brought: brought.slice(0, MOST), wished: wished.slice(0, MOST), about: field('about').value.trim() }); actor?.props.setChild(family().name || 'You') }
 const sheet = $<HTMLDialogElement>('setup'); $('setup-open').onclick = () => { fill(); $('setup-error').textContent = ''; sheet.show() }; const done = () => { save(); sheet.close(); if (body.dataset.screen === 'ready') ready() }; $('setup-close').onclick = done; $('setup-form').addEventListener('submit', (e) => { e.preventDefault(); done() }); $('setup-form').addEventListener('input', save)
 { const s = $<HTMLInputElement>('f-sees'); s.checked = family().sees; s.onchange = () => { remember({ sees: s.checked }) } }
-$('forget').onclick = () => { forget(); fill(); actor?.props.setChild('You'); $('forget').textContent = 'Forgotten' }
+$('forget').onclick = () => { const b = $('forget'); if (b.dataset.sure === undefined) { b.dataset.sure = ''; b.textContent = 'Tap again to forget everything'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Forget everything' }, 5000); return } forget(); fill(); actor?.props.setChild('You'); delete b.dataset.sure; b.textContent = 'Forgotten' }
+addEventListener('gesturestart', (e) => e.preventDefault()) // two fingers must not zoom the page
 let into = ''; document.querySelectorAll<HTMLButtonElement>('.photo').forEach((b) => { b.onclick = () => { into = b.dataset.for!; $<HTMLInputElement>('photo').click() } })
 $<HTMLInputElement>('photo').onchange = async (e) => {
   const inp = e.target as HTMLInputElement, f = inp.files?.[0]; inp.value = ''; if (!f) return; const b = document.querySelector<HTMLButtonElement>(`.photo[data-for=${into}]`)!, box = $<HTMLTextAreaElement>(into), was = b.textContent; b.disabled = true; b.textContent = 'Reading the photo…'; $('setup-error').textContent = ''

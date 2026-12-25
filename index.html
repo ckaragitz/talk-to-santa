@@ -13,7 +13,7 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="preload" href="/assets/santa/santa.bin" as="fetch" crossorigin>
+<link rel="preload" href="/assets/santa/santa.bin?v=2" as="fetch" crossorigin>
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body data-screen="loading">
@@ -46,7 +46,7 @@
       </section>
 
       <section class="panel" id="ringing">
-        <p class="who">Santa Claus</p><p class="where">North Pole Video…</p>
+        <p class="who">Santa Claus</p><p class="where">North Pole Video…</p><p class="note" id="ring-note" role="status"></p>
         <div class="answer"><button class="round red" id="decline" aria-label="Not now"><svg viewBox="0 0 24 24"><use href="#i-down"/></svg></button><button class="round green big" id="accept" aria-label="Answer Santa"><svg viewBox="0 0 24 24"><use href="#i-video"/></svg></button></div>
       </section>
 
@@ -57,13 +57,13 @@
         <div class="self" id="self"><video id="cam" autoplay playsinline muted></video><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-novideo"/></svg></div>
         <div class="controls" id="controls">
           <button class="round hold" id="mute" aria-pressed="false" aria-label="Hold to mute"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></button>
-          <button class="round" id="video" aria-pressed="false" aria-label="Turn camera off"><svg viewBox="0 0 24 24"><use href="#i-video"/></svg></button>
+          <button class="round hold" id="video" aria-pressed="false" aria-label="Hold to turn the camera off"><svg viewBox="0 0 24 24"><use href="#i-video"/></svg></button>
           <button class="round hold" id="helper" aria-label="Grown-ups: hold to open"><svg viewBox="0 0 24 24"><use href="#i-more"/></svg></button>
           <button class="round red hold" id="end" aria-label="Hold to hang up"><svg viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
         </div>
       </section>
 
-      <section class="panel" id="ended"><p class="who" id="ended-title">Merry Christmas!</p><p class="where" id="ended-line">Santa had to go feed the reindeer</p><div class="stack"><button class="pill green" id="again">Call again</button></div></section>
+      <section class="panel" id="ended"><p class="who" id="ended-title">Merry Christmas!</p><p class="where" id="ended-line">Santa had to go feed the reindeer</p><div class="stack"><button class="pill green hold" id="again">Hold to call again</button></div></section>
 
       <dialog id="setup" aria-labelledby="setup-title"><form method="dialog" id="setup-form">
         <header><h2 id="setup-title">Tell Santa about your child</h2><button type="button" class="x" id="setup-close" aria-label="Close">Done</button></header>

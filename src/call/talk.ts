@@ -30,12 +30,13 @@ const clean = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\
 const same = (a: string, b: string) => clean(a).join(' ') === clean(b).join(' ')
 interface Turn {
   abort: AbortController; u: Utterance; heard?: Heard; body: Record<string, unknown>; done: boolean; at: number; /** when the server last said anything */ fresh: number
-  /** started on a guess that she has finished talking; silent until that is certain */ spec: boolean; hm: Utterance | null; /** how often her words were added to this same thought, and since when */ folds: number; first: number
+  /** started on a guess that she has finished talking; silent until that is certain */ spec: boolean; hm: Utterance | null; /** how often her words were added to this same thought, and since when */ folds: number; first: number; /** the camera still that went along */ see?: string
 }
 
 /** The back-and-forth of the call: who is speaking, who is listening, and never leaving dead air. */
 export class Talk {
   private turn: Turn | null = null; private ears: Ears; private takes = new Map<string, Take>(); private ticket: Ticket | null = null; private live = false; private over = false; private started = 0
+  /** a still that was taken for an answer he never gave: it goes with the next one */ private unseen: string | undefined
   private recent = ''; private stoppedAt = 0; private heardAt = 0; private cutAt = 0; private since = 0; private quiets = 0; private babbled = 0; private pending = ''; /** her words that he is already answering, before their final spelling arrived */ private owed = ''
   private bye = false; private closing = false; private last = 0; private fails = 0; private hellos = 0; private unsettled = false; private aside: Utterance | null = null
   /** the speaker can be heard in the microphone, so he does not listen while he talks */ private leaky = false; private wiped = true; /** since when somebody has been waiting for an answer, and talking without a pause */ private wanted = 0; private talking = 0; private latest = ''; private filled = -1e9; private barged = -1e9
@@ -45,6 +46,7 @@ export class Talk {
   }
   get speaking() { return !!this.turn?.u.started && !this.turn.u.finished && !this.turn.u.stopped }
   get listening() { return this.live && !this.turn }
+  /** a new microphone after the old one went away */ relisten(s: MediaStream) { this.ears.swap(s) }
   setMuted(m: boolean) { this.ears.muted = m; if (m) this.ears.level = 0 }
   load(takes: Take[]) { for (const t of takes) if (t.audio) this.takes.set(t.id, t) }
 
@@ -78,7 +80,7 @@ export class Talk {
     })
     // if an earlier answer may still be running up there, this one also tells it to stop
     const interrupted = this.unsettled; this.unsettled = true; this.owed = ''
-    this.turn = t; this.ears.voiced = 0; this.talking = 0; if (held && heard) this.wanted ||= now; if (this.live) this.actor.mode = 'thinking'; void this.stream(t, { token: this.ticket!.token, takes: !!this.pick('ho'), interrupted, ...body, see: heard && heard.kind !== 'note' && heard.kind !== 'ending' ? this.on.see?.() : undefined })
+    this.turn = t; this.ears.voiced = 0; this.talking = 0; if (held && heard) this.wanted ||= now; if (this.live) this.actor.mode = 'thinking'; if (heard && heard.kind !== 'note' && heard.kind !== 'ending') { t.see = this.on.see?.() ?? this.unseen; this.unseen = undefined } void this.stream(t, { token: this.ticket!.token, takes: !!this.pick('ho'), interrupted, ...body, see: t.see })
   }
   private async stream(t: Turn, body: unknown) {
     let why = '', wordy = false
@@ -111,7 +113,7 @@ export class Talk {
   }
   private say(id: string, t: Turn) { const k = this.takes.get(id); if (k) t.u.append(k, [{ name: id === 'bye' ? 'wave' : 'look_around', at: 0 }]) }
   /** Stop him. If the server is still working on his answer, `tell` it now, unless new words follow at once and carry the news themselves. */
-  private cut(t: Turn, tell = true) { t.abort.abort(); t.u.stop(); this.aside?.stop(); this.aside = null; if (this.turn === t) this.turn = null; this.pending = ''; this.actor.hush(); this.cutAt = performance.now(); if (tell && this.unsettled && this.ticket) void call('hush', { token: this.ticket.token }).catch(() => {}) }
+  private cut(t: Turn, tell = true) { if (t.see && !t.u.started) this.unseen = t.see; t.abort.abort(); t.u.stop(); this.aside?.stop(); this.aside = null; if (this.turn === t) this.turn = null; this.pending = ''; this.actor.hush(); this.cutAt = performance.now(); if (tell && this.unsettled && this.ticket) void call('hush', { token: this.ticket.token }).catch(() => {}) }
 
   /** His own voice coming back through the microphone is not the child talking. Once he has stopped, a voice in the room means it is really her. */
   private echo(t: string) {
@@ -168,7 +170,7 @@ export class Talk {
       if (!t.u.started && !t.hm && !this.aside && t.heard && !t.spec && !t.u.coming && wait > 2000 && now - this.filled > 45_000 && t.heard.kind === 'said' && !tender(t.heard.text)) { const k = this.pick('hm'); if (k) { this.filled = now; this.lastPick = k.id; t.u.hold(); this.interject(k); t.hm = this.aside } }
       if (!t.done && now - Math.max(t.fresh, this.started) > 9000) { t.abort.abort(); this.unsettled = true; this.settle(t, 'error') }
       if (this.turn === t && t.u.finished) {
-        this.turn = null; a.hush(); a.mode = 'listening'; if (['surprised', 'curious', 'thinking', 'sleepy'].includes(a.mood)) a.mood = 'happy'; this.since = this.stoppedAt = now; this.wiped = false; this.wanted = 0; this.ears.voiced = 0
+        this.turn = null; a.hush(); a.mode = 'listening'; if (['surprised', 'curious', 'thinking', 'sleepy', 'excited'].includes(a.mood)) a.mood = 'happy'; this.since = this.stoppedAt = now; this.wiped = false; this.wanted = 0; this.ears.voiced = 0
         if (this.bye || this.last) { this.over = true; a.play('wave'); setTimeout(() => { if (this.live) this.on.ended(this.bye || this.closing ? 'bye' : this.fails >= 3 ? 'trouble' : 'budget') }, 1900); return }
         if (this.pending) { const p = this.pending; this.pending = ''; this.send({ kind: 'said', text: p }) }
       }

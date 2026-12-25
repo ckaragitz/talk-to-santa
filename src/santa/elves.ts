@@ -91,13 +91,13 @@ export class Elves {
     const z = -58 - Math.random() * 26, v = 82 + Math.random() * 22, E = this.edge(z), stop = !carry || Math.random() < 0.45, L = (2 * E) / v, up = this.narrow ? 26 : 0, spot = (Math.random() < 0.5 ? 1 : -1) * Math.max(this.narrow ? 31 : 44, Math.min(68, E - 26)), mid = (E + spot * dir) / v, hold = stop ? 1.6 : 0
     this.add(L + hold, (t, e) => {
       const tt = t < mid ? t : t < mid + hold ? mid : t - hold, slow = stop ? clamp(Math.min(Math.abs(t - mid) / 0.28, 1)) * (t > mid && t < mid + hold ? clamp((t - mid - hold + 0.3) / 0.3) : 1) : 1, k = t > mid && t < mid + hold ? (t - mid) / hold : 0
-      e.root.position.set(dir * (tt * v - E), FLOOR + up, z); const face = k ? ease(clamp(Math.min(k / 0.25, (1 - k) / 0.2))) : 0; e.root.rotation.y = dir * (Math.PI / 2) * (1 - face * 0.92)
+      e.root.scale.setScalar(this.narrow ? 0.8 : 1); e.root.position.set(dir * (tt * v - E), FLOOR + up + (this.narrow ? 11 : 0), z); const face = k ? ease(clamp(Math.min(k / 0.25, (1 - k) / 0.2))) : 0; e.root.rotation.y = dir * (Math.PI / 2) * (1 - face * 0.92)
       e.pose({ run: (tt * v) / 46, amt: k ? 1 - face : Math.max(0.6, slow), wave: k ? ease(clamp((k - 0.12) / 0.25)) * clamp((0.9 - k) / 0.15) : 0, carry, look: k ? 0 : -dir * 0.35 * clamp(1 - Math.abs(t - mid) / 0.8), t, hop: k && !carry ? 0.55 * Math.abs(Math.sin(k * 9)) * face : 0, nod: carry && k ? 0.22 * Math.sin(k * 16) : 0 })
     })
   }
   peek(side = Math.random() < 0.5 ? 1 : -1) {
-    const z = -24, up0 = this.narrow ? 27 : 0, x = side * Math.min(57, this.edge(z) - (this.narrow ? 25 : 31))
-    this.add(4.2, (t, e) => { const up = ease(clamp(t / 0.55)) * ease(clamp((4.2 - t) / 0.4)), dip = Math.sin(clamp((t - 0.45) / 0.35) * Math.PI) * 2.2; e.root.position.set(x, -122 + up * (45 + up0) + dip * 0.6, z); e.root.rotation.set(0, -side * 0.12, side * -0.10 * up); e.pose({ run: 0, amt: 0, wave: clamp((t - 0.8) / 0.4) * clamp((3.5 - t) / 0.4), carry: false, look: -side * 0.15 + 0.12 * Math.sin(t * 1.7), t }) })
+    const z = -24, up0 = this.narrow ? 38 : 0, x = side * Math.min(57, this.edge(z) - (this.narrow ? 26.5 : 31)), size = this.narrow ? 0.75 : 1
+    this.add(4.2, (t, e) => { const up = ease(clamp(t / 0.55)) * ease(clamp((4.2 - t) / 0.4)), dip = Math.sin(clamp((t - 0.45) / 0.35) * Math.PI) * 2.2; e.root.scale.setScalar(size); e.root.position.set(x, -122 + up * (45 + up0) + dip * 0.6, z); e.root.rotation.set(0, -side * 0.12, side * -0.10 * up); e.pose({ run: 0, amt: 0, wave: clamp((t - 0.8) / 0.4) * clamp((3.5 - t) / 0.4), carry: false, look: -side * 0.15 + 0.12 * Math.sin(t * 1.7), t }) })
   }
   chase(dir = Math.random() < 0.5 ? 1 : -1) { this.dash(dir, true); const z = -66, v = 96, E = this.edge(z); this.add((2 * E) / v, (t, e) => { e.root.position.set(dir * (t * v - E), FLOOR + (this.narrow ? 26 : 0), z); e.root.rotation.y = dir * Math.PI / 2; e.pose({ run: (t * v) / 44, amt: 1, wave: 0.0, carry: false, look: 0, t }) }, 0.7) }
   /** Called when Santa mentions or summons them. */

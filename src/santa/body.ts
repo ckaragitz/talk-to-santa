@@ -20,6 +20,7 @@ export class Body {
   readonly skeleton: THREE.Skeleton
   readonly arms: Arm[] = []
   readonly root = new THREE.Group()
+  /** how far the left and right arm are from resting, 0..1 */ readonly lift = { value: new THREE.Vector2() }
   private index: Record<string, number> = {}
   private inv: THREE.Matrix4[] = []
 
@@ -35,7 +36,7 @@ export class Body {
     this.skeleton = new THREE.Skeleton(this.bones, this.inv)
     scene.add(this.root)
     const mats: Record<string, THREE.ShaderMaterial> = {
-      coat: cloth('VELVET', u, { normal: tex.velvet }, { ao: true, scale: 1.6, jiggle: true }), gloves: cloth('WOOL', u, { normal: tex.wool }, { ao: true, scale: 0.5 }),
+      coat: cloth('VELVET', u, { normal: tex.velvet }, { ao: true, scale: 1.6, jiggle: true, lift: this.lift }), gloves: cloth('WOOL', u, { normal: tex.wool }, { ao: true, scale: 0.5, lift: this.lift }),
       belt: cloth('LEATHER', u, { normal: tex.leather }, { ao: true, jiggle: true }), buckle: cloth('GOLD', u, {}, { ao: true, jiggle: true }), fur: cloth('FELT', u, {}, { ao: true, jiggle: true }),
     }
     const flat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
@@ -72,12 +73,15 @@ export class Body {
     this.root.updateMatrixWorld(true)
     const q = new THREE.Quaternion(), pw = new THREE.Quaternion()
     for (const a of this.arms) {
+      // the shoulder rises with the arm, as a real one does
+      const rise = THREE.MathUtils.smoothstep(a.pose.p.y, a.rest.p.y + 8, a.rest.p.y + 40); this.bones[a.clav].quaternion.setFromAxisAngle(Z.set(0, 0, 1), a.s * 0.22 * rise); this.bones[a.clav].updateMatrixWorld(true)
       const parent = this.bones[a.up].parent!, S = new THREE.Vector3().setFromMatrixPosition(this.bones[a.up].matrixWorld)
       const chest = this.bones[this.index.Spine2], cq = chest.getWorldQuaternion(new THREE.Quaternion()), c0 = new THREE.Vector3().setFromMatrixPosition(this.inv[this.index.Spine2]).negate()
       const T = a.pose.p.clone().sub(c0).applyQuaternion(cq).add(new THREE.Vector3().setFromMatrixPosition(chest.matrixWorld))
       const d = T.clone().sub(S), L = Math.min(d.length(), (a.la + a.lf) * 0.985); d.normalize(); T.copy(S).addScaledVector(d, L)
       const pole = a.pose.pole.clone().applyQuaternion(cq); pole.addScaledVector(d, -pole.dot(d)).normalize()
       const x = (a.la * a.la - a.lf * a.lf + L * L) / (2 * L), h = Math.sqrt(Math.max(0, a.la * a.la - x * x)), E = S.clone().addScaledVector(d, x).addScaledVector(pole, h)
+      { const e = E.clone().sub(new THREE.Vector3().setFromMatrixPosition(chest.matrixWorld)).applyQuaternion(cq.clone().invert()).add(c0).distanceTo(a.E), w = a.pose.p.distanceTo(a.rest.p); this.lift.value.setComponent(a.s > 0 ? 0 : 1, Math.max(THREE.MathUtils.smoothstep(e, 1.5, 8), 0.8 * THREE.MathUtils.smoothstep(w, 5, 16))) }
       const up = basis(E.clone().sub(S), pole).multiply(a.bindUp.clone().invert()), fd = T.clone().sub(E), fore = basis(fd, pole).multiply(a.bindFore.clone().invert())
       const hand = basis(a.pose.dir.clone().applyQuaternion(cq), a.pose.palm.clone().applyQuaternion(cq)).multiply(a.bindHand.clone().invert())
       // share the wrist's roll with the forearm so the sleeve twists like a real one

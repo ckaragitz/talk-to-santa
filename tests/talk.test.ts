@@ -10,7 +10,7 @@ const { Talk, repeats, without } = await import('../src/call/talk.ts')
 
 const RATE = 24000, sound = (secs: number) => { const b = Buffer.alloc(Math.round(secs * RATE) * 2); for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(9000, i * 2); return b.toString('base64') }
 type Plan = (body: any, n: number) => { lines?: any[]; after?: number; status?: number; hang?: boolean }
-let asked: any[] = [], hushes = 0, plan: Plan, playing: { from: number; to: number; who: number }[] = [], ended: string[] = [], heardOk: boolean[] = [], channels = 0
+let stills: string[] = [], asked: any[] = [], hushes = 0, plan: Plan, playing: { from: number; to: number; who: number }[] = [], ended: string[] = [], heardOk: boolean[] = [], channels = 0
 const line = (text: string, secs = 1): any[] => [{ t: 'seg', i: 0, text, cues: [] }, { t: 'pcm', i: 0, a: sound(secs) }, { t: 'end', i: 0 }, { t: 'done', ms: {} }]
 globalThis.fetch = (async (url: string, init: any) => {
   if (url.endsWith('/hush')) { hushes++; return new Response('{}') }
@@ -24,7 +24,7 @@ function call(o: { takes?: boolean } = {}) {
   const ctx = { get currentTime() { return clock / 1000 } }
   const snd: any = { ctx, get now() { return clock / 1000 }, level: 0, foley() {}, channel: () => { const who = ++channels, g = { who, off: false, gain: { setValueAtTime() {}, linearRampToValueAtTime() { g.off = true; for (const p of playing) if (p.who === who) p.to = Math.min(p.to, clock / 1000) } }, disconnect() {} }; return g }, piece: (f: Float32Array, at: number, to: any) => { playing.push({ from: at, to: at + f.length / RATE, who: to.who }); return { stop() {}, onended: null } } }
   const actor: any = { mode: '', mood: '', stop() {}, play() {}, speak() {}, hush() {}, chuckle() {}, elves: { summon() {} } }
-  const t: any = new Talk(actor, snd, { words() {}, name() {}, ended: (w) => ended.push(w), hearing: (ok) => heardOk.push(ok), timing() {} })
+  const t: any = new Talk(actor, snd, { see: () => stills.shift(), words() {}, name() {}, ended: (w) => ended.push(w), hearing: (ok) => heardOk.push(ok), timing() {} })
   if (o.takes !== false) t.load([take('ho1', 'Ho ho ho!', 1), take('hm1', 'Hmmm!', 0.8), take('snow', 'Oh my jingle bells! The snow is so loud!', 1.5), take('bye', 'Merry Christmas! Bye bye!', 1.5)])
   t.prepare({ token: 'tok', minutes: 20, ears: null, hello: 'hello-token' }); return t
 }
@@ -85,3 +85,7 @@ test('a room that never goes quiet still gets answers', async () => {
   await run(t, 24, () => { if (++n % 14 === 0) { const w = talk.slice(Math.max(0, (n / 14) % 30 - 9), (n / 14) % 30 + 1).join(' '); t.partial(w); if (n % 28 === 0) t.eager(w); else t.resumed() } }); assert.ok(playing.length >= 3, `${playing.length} answers in 24 s`); t.hangUp()
 })
 test('nobody has to pause to be heard', async () => { const t = await started(); plan = () => ({ after: 900, lines: line('Wow, a train!') }); let n = 0, w = ''; await run(t, 13, () => { if (++n % 6 === 0) t.partial((w += ' word' + n)) }); assert.ok(playing.length >= 1); assert.ok(said()[0].split(' ').length <= 30); t.hangUp() })
+test('a toy she holds up is not lost when she keeps talking', async () => {
+  const t = await started(); plan = () => ({ after: 900, lines: line('A teddy!') }); stills = ['bear']; t.eager('look'); await run(t, 0.25); t.resumed(); await run(t, 0.3); t.final('look my bear'); await run(t, 3)
+  assert.deepEqual(asked.map((a) => [a.heard.text, a.see]), [['look', 'bear'], ['look my bear', 'bear']]); t.final('and a train'); await run(t, 3); assert.equal(asked.at(-1).see, undefined, 'it is sent for one answer only'); t.hangUp()
+})
