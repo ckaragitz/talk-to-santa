@@ -4,7 +4,7 @@ import { now, opening, plain, readChild, turn } from '../server/context.ts'
 import { check, safeLine } from '../server/guard.ts'
 import { cleanName, StageParser, type Script } from '../server/stage.ts'
 import { direct } from '../server/voice.ts'
-import { readAgent } from '../scripts/setup.ts'
+import { definition } from '../server/santa.ts'
 import { CLIPS_AND_MOODS } from './names.ts'
 import { bad, bad2, ok, ok2 } from './probes.ts'
 import { CUES } from '../server/stage.ts'
@@ -23,7 +23,7 @@ test('nothing in brackets, stars or tags is ever spoken', () => {
 })
 test('every stage cue Santa may use exists on stage', () => {
   for (const c of CUES) assert.ok(CLIPS_AND_MOODS.has(c), c)
-  const asked = [...readAgent().system.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]); for (const c of asked) assert.ok(CUES.has(c) || c === 'bye', `santa.md mentions [${c}]`)
+  const asked = [...definition().system.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]); for (const c of asked) assert.ok(CUES.has(c) || c === 'bye', `santa.md mentions [${c}]`)
 })
 test('names are first names only', () => {
   assert.equal(cleanName('  mary-kate O\'Hara '), 'Mary-kate'); assert.equal(cleanName('José'), 'José'); assert.equal(cleanName('<script>'), 'Script'); assert.equal(cleanName('12345'), ''); assert.equal(cleanName('李小龙'), '李小龙')

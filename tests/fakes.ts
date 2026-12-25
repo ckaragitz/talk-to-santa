@@ -1,17 +1,24 @@
 /** Local stand-ins for Anthropic and ElevenLabs. They test this app's plumbing, not Santa's words or voice. */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { definition } from '../server/santa.ts'
 
-export interface World { url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean }; callsToday: number; delay: number; voiceStatus: (model: string) => number }
+export interface World { url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean }; callsToday: number; agents: any[]; environments: any[]; delay: number; voiceStatus: (model: string) => number }
 const read = async (r: IncomingMessage) => { const c: Buffer[] = []; for await (const d of r) c.push(d as Buffer); const s = Buffer.concat(c).toString(); return s ? JSON.parse(s) : {} }
 
 export async function world(port = 0): Promise<World> {
   const seen: World['seen'] = { created: [], sent: [], tts: [], interrupts: 0, calls: [] }, streams = new Map<string, Set<ServerResponse>>(), live = new Map<string, { stop: boolean }>(); let n = 0
-  const w: World = { url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, delay: 4, voiceStatus: () => 200 }
+  const w: World = { url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, agents: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: definition().metadata }], environments: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], delay: 4, voiceStatus: () => 200 }
   const srv = createServer(async (req, res) => {
     const u = new URL(req.url!, 'http://x'), p = u.pathname, json = (o: unknown, s = 200) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }; seen.calls.push(`${req.method} ${p}`)
-    if (p === '/v1/agents') return json({ data: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: { app: 'talk-to-santa' } }], next_page: null, has_more: false })
-    if (p === '/v1/environments') return json({ data: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], next_page: null, has_more: false })
+    const kept = p.startsWith('/v1/agents') ? w.agents : p.startsWith('/v1/environments') ? w.environments : null
+    if (kept && req.method === 'GET') return json({ data: kept, next_page: null, has_more: false })
+    if (kept) {
+      const b = await read(req), old = kept.find((x) => p.endsWith('/' + x.id))
+      if (!old) { const x = { ...b, id: `made_${++n}`, version: 1, created_at: new Date(Date.now() + n).toISOString() }; kept.push(x); return json(x) }
+      if (b.version !== old.version) return json({ error: { type: 'conflict_error', message: 'version' } }, 409)
+      Object.assign(old, b, { version: old.version + 1, metadata: { ...old.metadata, ...b.metadata } }); return json(old)
+    }
     if (p === '/v1/sessions' && req.method === 'GET') return json({ data: Array.from({ length: w.callsToday }, (_, i) => ({ id: 'old' + i })), next_page: null, prev_page: null, has_more: false })
     if (p === '/v1/sessions') { const b = await read(req); seen.created.push(b); return json({ id: `sesn_${++n}`, status: 'idle' }) }
     let m = /^\/v1\/sessions\/([^/]+)\/events\/stream$/.exec(p)

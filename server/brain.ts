@@ -1,23 +1,19 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { config } from './config.ts'
 import { check, safeLine } from './guard.ts'
+import { APP, ensureSanta } from './santa.ts'
 import { StageParser, type Script, type Segment } from './stage.ts'
 
 let made: { key: string; c: Anthropic } | null = null
 export function claude() { const key = config.anthropicKey + (process.env.ANTHROPIC_BASE_URL ?? ''); if (made?.key !== key) made = { key, c: new Anthropic({ apiKey: config.anthropicKey, maxRetries: 2, timeout: 45_000 }) }; return made.c }
 
-export const APP = 'talk-to-santa'
 let ids: { key: string; p: Promise<{ agent: string; environment: string }> } | null = null
-/** The agent is created once by `npm run setup`; here it is only looked up, and remembered while the server is warm. */
+/** Looked up (and on the very first call, created) once, then remembered while the server is warm. Only reachable with the family code. */
 export function santaIds() {
   if (config.agentId && config.environmentId) return Promise.resolve({ agent: config.agentId, environment: config.environmentId })
   const key = config.anthropicKey; if (ids?.key === key) return ids.p
-  const p = (async () => {
-    const c = claude(), mine = async (list: AsyncIterable<any>) => { for await (const x of list) if (x.metadata?.app === APP && !x.archived_at) return x.id as string; return '' }
-    const [agent, environment] = await Promise.all([config.agentId || mine(c.beta.agents.list()), config.environmentId || mine(c.beta.environments.list())])
-    if (!agent || !environment) throw new Error('Santa has not been set up yet: run npm run setup')
-    return { agent, environment }
-  })(); p.catch(() => { ids = null }); ids = { key, p }; return p
+  const p = ensureSanta(claude()).then((x) => ({ agent: config.agentId || x.agent, environment: config.environmentId || x.environment }))
+  p.catch(() => { ids = null }); ids = { key, p }; return p
 }
 
 /** Counting today's calls needs no database: Anthropic already keeps the list. */
@@ -39,14 +35,11 @@ export type Line = { segment: Segment } | { name: string } | { bye: true } | { o
 
 /** Send one turn and yield Santa's reply, sentence by sentence, as it is written. */
 export async function* reply(sid: string, text: string, o: { signal: AbortSignal; afterInterrupt?: boolean; onFirst?: () => void }): AsyncGenerator<Line> {
-  const ev = claude().beta.sessions.events, open = ev.stream(sid, { event_deltas: ['agent.message'] }, { signal: o.signal }), send = () => ev.send(sid, { events: [{ type: 'user.message', content: [{ type: 'text', text }] }] })
-  // the two requests race side by side to save a round trip; after an interruption the order matters, so then they take turns
-  let stream: Awaited<typeof open>, sent: Awaited<ReturnType<typeof send>>
-  if (o.afterInterrupt) await open
-  const both = await Promise.allSettled([open, send()])
-  if (both[0].status === 'rejected') throw both[0].reason
-  stream = both[0].value
-  try { if (both[1].status === 'rejected') throw both[1].reason; sent = both[1].value } catch (e) { stream.controller.abort(); if (e instanceof Anthropic.BadRequestError) { yield { over: 'budget' }; return } throw e }
+  const ev = claude().beta.sessions.events
+  // listen first, then speak: anything said before the stream is open would be lost
+  const stream = await ev.stream(sid, { event_deltas: ['agent.message'] }, { signal: o.signal })
+  let sent: Awaited<ReturnType<typeof ev.send>>
+  try { sent = await ev.send(sid, { events: [{ type: 'user.message', content: [{ type: 'text', text }] }] }) } catch (e) { stream.controller.abort(); if (e instanceof Anthropic.BadRequestError) { yield { over: 'budget' }; return } throw e }
   const mineId = (sent as any).data?.[0]?.id as string | undefined
   const parser = new StageParser(), fed = new Map<string, string>(); let mine = !o.afterInterrupt, spoke = false, cut = false, before = '', skips = 0
   const lines = function* (s: Script): Generator<Line> {

@@ -1,33 +1,21 @@
 /**
  * Creates Santa (or updates him) in your Claude Console from agents/santa.md, and finds or designs his voice.
- * Safe to run again: nothing is duplicated and nothing is deleted.
+ * Optional: the website does the agent part by itself on its first call. Safe to run again: nothing is duplicated or deleted.
  *   npm run setup            both
  *   npm run setup -- agent   only the agent
  *   npm run setup -- voice   only the voice
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { parse } from 'yaml'
-import { APP, claude } from '../server/brain.ts'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { claude } from '../server/brain.ts'
 import { config } from '../server/config.ts'
+import { ensureSanta } from '../server/santa.ts'
 import { VOICE_BRIEF, VOICE_NAME, VOICE_SAMPLE } from '../server/voice.ts'
 
 try { process.loadEnvFile() } catch { /* no .env file */ }
 const only = process.argv[2]
-const find = async (list: AsyncIterable<any>) => { for await (const x of list) if (x.metadata?.app === APP && !x.archived_at) return x; return null }
-
-export function readAgent(text = readFileSync(new URL('../agents/santa.md', import.meta.url), 'utf8')) {
-  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text); if (!m) throw new Error('agents/santa.md needs a header between two --- lines')
-  const head = parse(m[1]); if (process.env.SANTA_MODEL) head.model = { ...head.model, id: process.env.SANTA_MODEL }
-  return { ...head, system: m[2].trim(), tools: [] }
-}
-
 async function agent() {
   if (!config.anthropicKey) throw new Error('Set ANTHROPIC_API_KEY first')
-  const c = claude(), def = readAgent(), envDef = parse(readFileSync(new URL('../environments/north-pole.yaml', import.meta.url), 'utf8'))
-  const env = (await find(c.beta.environments.list())) ?? (await c.beta.environments.create(envDef))
-  const old = await find(c.beta.agents.list())
-  const a = old ? await c.beta.agents.update(old.id, { ...def, version: old.version }) : await c.beta.agents.create(def)
-  console.log(`Santa is ${old ? (a.version === old.version ? 'up to date' : 'updated') : 'created'}.\n  SANTA_AGENT_ID=${a.id}\n  SANTA_ENVIRONMENT_ID=${env.id}`)
+  const x = await ensureSanta(claude()); console.log(`Santa is ${x.did}.\n  SANTA_AGENT_ID=${x.agent}\n  SANTA_ENVIRONMENT_ID=${x.environment}`)
 }
 
 async function voice() {

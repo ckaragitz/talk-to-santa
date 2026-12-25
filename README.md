@@ -24,16 +24,16 @@ Hold the **three dots** during a call to whisper to Santa, start a scene, switch
    | `ELEVENLABS_API_KEY` | An ElevenLabs key with access to voices, text to speech and speech to text |
    | `FAMILY_CODE` | The words your family types. At least 8 letters or numbers |
 
-3. Create Santa and his voice once, from any computer with Node 22 (or a Claude Code session that has the keys):
+3. Add your domain under **Settings > Domains**.
+4. Open the site and ring once yourself. The first call creates Santa in your Claude Console, so it takes a few seconds longer.
 
-   ```bash
-   cp .env.example .env   # fill in the keys
-   npm ci
-   npm run setup
-   ```
+When `agents/santa.md` changes, the next call after a deploy updates him in place.
 
-   It prints three IDs. Adding them in Vercel is optional and makes the first call connect faster. Run it again after editing `agents/santa.md`; it updates Santa in place.
-4. Add your domain under **Settings > Domains**.
+**His voice:** the app uses the ElevenLabs voice named `Santa Claus (talk-to-santa)`, then any other voice with "Santa" in its name, then a stock older voice. Set `SANTA_VOICE_ID` to choose one yourself. To design a new one, put the ElevenLabs key in a `.env` file (see `.env.example`) and run:
+
+```bash
+npm run setup -- voice
+```
 
 ### Or with Google Cloud Run
 
@@ -73,7 +73,7 @@ node --import tsx scripts/pretend.ts     # the whole app with stand-in words and
 
 | Where | What |
 | --- | --- |
-| `agents/`, `environments/`, `scripts/setup.ts` | Santa's definition, and the script that creates or updates him |
+| `agents/`, `environments/`, `scripts/setup.ts` | Santa's definition, and an optional script that creates him and his voice by hand |
 | `server/` | The gate, the agent bridge, the voice, the safety check |
 | `src/call/` | Listening, speaking and turn-taking |
 | `src/santa/` | The 3D Santa: skin, hair, cloth, hands, props, elves, lip sync |
