@@ -44,7 +44,10 @@ export class Sound {
   chime(up: boolean) { const t = this.ctx.currentTime + 0.02; (up ? [659, 988, 1319] : [784, 587, 440]).forEach((f, i) => this.tone(f, t + i * 0.11, 0.35, 0.1, 'sine', this.out)) }
 }
 
-interface Seg { text: string; cues: { at: number; name: string; fired: boolean }[]; parts: { s: number; d: number; at: number }[]; len: number; timing: Timing; track: Mouth[]; ended: boolean; said?: boolean; wait: Float32Array[] }
+/** Where the voice begins, less a small breath; the whole length when there is only silence. */
+export function hush(f: Float32Array) { for (let i = 0; i < f.length; i++) if (Math.abs(f[i]) > 0.015) return Math.max(0, i - Math.round(RATE * 0.03)); return f.length }
+
+interface Seg { /** seconds of opening silence left out */ skip: number; awake: boolean; text: string; cues: { at: number; name: string; fired: boolean }[]; parts: { s: number; d: number; at: number }[]; len: number; timing: Timing; track: Mouth[]; ended: boolean; said?: boolean; wait: Float32Array[] }
 
 /** One thing Santa says: sound, mouth and gestures on a single clock. */
 export class Utterance {
@@ -55,11 +58,13 @@ export class Utterance {
   seg(i: number, text: string, cues: Cue[]) {
     const c = cues.map((q) => ({ name: q.name, at: text ? q.at / text.length : 0, fired: false })), ho = /\bho[,.!]? ho[,.!]? ho\b/i.exec(text)
     if (ho) c.push({ name: 'chuckle', at: ho.index / text.length, fired: false })
-    this.segs[i] = { text, cues: c, parts: [], len: 0, timing: { chars: [], start: [], end: [] }, track: [], ended: false, wait: [] }
+    this.segs[i] = { skip: 0, awake: false, text, cues: c, parts: [], len: 0, timing: { chars: [], start: [], end: [] }, track: [], ended: false, wait: [] }
   }
   sound(i: number, f: Float32Array, t?: Timing) {
     const s = this.segs[i]; if (!s || this.stopped) return
     if (t?.chars.length) { s.timing.chars.push(...t.chars); s.timing.start.push(...t.start); s.timing.end.push(...t.end) }
+    // he answers the moment there is a voice to hear; silence between his sentences is kept, because it sounds natural
+    if (!s.awake && f.length) { if (this.segs.some((x) => x && x !== s && x.awake)) s.awake = true; else { const k = hush(f); s.skip += k / RATE; s.awake = k < f.length; f = f.subarray(k) } }
     if (f.length) { s.wait.push(f); s.len += f.length / RATE } this.pump()
   }
   /** Add a ready-made line after whatever he has said so far. */
@@ -78,7 +83,7 @@ export class Utterance {
       const s = this.segs[this.ch]; if (!s) return
       while (s.wait.length) {
         const f = s.wait.shift()!, d = f.length / RATE, at = Math.max(this.free + (s.parts.length ? 0 : this.started ? 0.12 : 0), now + (s.parts.length ? 0.03 : 0.05))
-        const from = s.parts.at(-1); s.parts.push({ s: from ? from.s + from.d : 0, d, at }); this.free = at + d
+        const from = s.parts.at(-1); s.parts.push({ s: from ? from.s + from.d : s.skip, d, at }); this.free = at + d
         const n = this.snd.piece(f, at, this.node); this.src.push(n); n.onended = () => { this.src = this.src.filter((x) => x !== n) }
         if (!this.started) { this.started = true; this.on.start() }
       }
@@ -86,7 +91,7 @@ export class Utterance {
       if (!s.ended) return
     }
   }
-  private when(s: Seg, t: number) { let p = s.parts[0]; for (const q of s.parts) if (q.s <= t) p = q; return p.at + (t - p.s) }
+  private when(s: Seg, t: number) { let p = s.parts[0]; for (const q of s.parts) if (q.s <= t) p = q; return p.at + Math.max(p === s.parts[0] ? 0 : -1, t - p.s) }
   private retime() { const s = this.segs[this.ch]; if (s.timing.chars.length) { const T = s.timing; s.track = visemes({ chars: T.chars, start: T.start.map((x) => this.when(s, x)), end: T.end.map((x) => this.when(s, x)) }) } this.track = this.segs.slice(0, this.ch + 1).flatMap((x) => x.track); this.on.track(this.track) }
 
   /** Called every frame: fires gestures on the words they belong to. */
