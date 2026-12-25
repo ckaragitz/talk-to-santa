@@ -82,6 +82,7 @@ def main():
     U = pickle.load(open(os.path.join(WORK, 'under.pkl'), 'rb'))
     B.add('u.pos', U['V'].astype(np.float32)); B.add('u.nrm', np.round(U['N'] * 127).astype(np.int8)); B.add('u.tan', np.round(U['T'] * 127).astype(np.int8)); B.add('u.index', U['I'].astype(np.uint32).ravel())
     B.add('u.info', np.c_[np.where(U['vid'] == 65535, -1, U['vid']), U['t'], U['ao'], U['key']].astype(np.float32))
+    B.add('u.flow', U['flow'].astype(np.float32))
     if os.path.exists(os.path.join(WORK, 'body.pkl')):
         Y = pickle.load(open(os.path.join(WORK, 'body.pkl'), 'rb')); meta['bones'] = Y['bones']; meta['bodyMeshes'] = []
         for k, q in Y['meshes'].items():

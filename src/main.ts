@@ -4,6 +4,7 @@ import { Sound } from './call/audio.ts'
 import { call, NetError, type Take } from './call/net.ts'
 import { family, forget, remember, type View } from './call/store.ts'
 import { Smooth } from './call/smooth.ts'
+import { Magic } from './magic.ts'
 import { Snow } from './snow.ts'
 import { Talk, type Ticket } from './call/talk.ts'
 import { Eyes } from './call/eyes.ts'
@@ -11,9 +12,10 @@ import { Eyes } from './call/eyes.ts'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, body = document.body
 /** a second tap must not land on whatever has just appeared under the finger */ let settled = 0
 type Screen = 'gate' | 'ready' | 'ringing' | 'live' | 'ended'
+const magic = new Magic($<HTMLCanvasElement>('magic'))
 const snow = new Snow($<HTMLCanvasElement>('snow')), screen = (s: Screen) => { if (body.dataset.screen !== s && s !== 'gate') settled = performance.now() + (s === 'ended' ? 2000 : 500); body.dataset.screen = s; delete body.dataset.door; if (s === 'gate') snow.start(); else snow.stop(); sizeUp() }
 const SAY: Record<string, string> = {
-  wrong_code: 'That is not the code. Give it another try!', slow_down: 'That was a lot of tries. Take a break, then try again.', offline: 'No internet connection. Check it, then try again.',
+  wrong_code: 'That is not the secret code. Give it another try!', slow_down: 'That was a lot of tries. Take a break, then try again.', offline: 'No internet connection. Check it, then try again.',
   not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_photos_today: 'Santa has read enough photos for today. Please type the list.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
@@ -58,7 +60,7 @@ async function start() {
   for (let n = 1; !santa; n++) try {
     const it = await import('./santa/index.ts'); frame = it.frame; await pace()
     const he = await it.Santa.load(canvas, '/assets/santa/', (f) => { far = Math.round(f * 90); if (entered && body.dataset.screen === 'gate') coming() }, pace)
-    const props = new it.Props(he); await pace(); const elves = new it.Elves(he); await pace(); const player = new it.Performance(he, props, elves); player.props.setChild(family().name || 'You'); player.mood = 'happy'; await pace()
+    const props = new it.Props(he); await pace(); const elves = new it.Elves(he); await pace(); const player = new it.Performance(he, props, elves); player.props.setChild(family().name || 'You'); player.mood = 'happy'; player.onSnow = () => magic.snow(); await pace()
     santa = he; sizeUp(); fit(); await he.stage.warm(pace)
     for (let n = 0; n < 45; n++) { player.update(0.033); if (n % 6 === 5) await pace() } // into his place at the desk
     for (let n = 0; n < 2; n++) { player.reachable = frame(he, W / H, player.close, 1); he.stage.render(performance.now() / 1000); await pace() } // the first pictures are the slow ones: take them while the door is shut
@@ -110,7 +112,7 @@ function listenFor(m: MediaStream | null) {
   for (const t of m?.getVideoTracks() ?? []) t.onended = () => { if (stream === m) $('self').toggleAttribute('data-off', true) }
 }
 async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
-function close() { talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); muted = false; deafNote = ''; notes() }
+function close() { magic.clear(); talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); muted = false; deafNote = ''; notes() }
 function over(why: 'bye' | 'budget' | 'trouble' | 'hung') { const n = family().name; close(); sound?.chime(false); $('ended-title').textContent = n ? `Merry Christmas, ${n}!` : 'Merry Christmas!'; $('ended-line').textContent = why === 'trouble' ? 'The snow is too thick for a call right now' : 'Santa went to feed the reindeer'; screen('ended'); if (actor) { actor.mood = 'happy'; actor.play('wave') } }
 
 // ---------------------------------------------------------------- during the call
@@ -148,7 +150,16 @@ function hold(b: HTMLElement, go: () => void) {
   const step = () => { const k = (performance.now() - t0) / 1200; b.style.setProperty('--k', `${Math.min(100, k * 100)}%`); if (k >= 1) { stop(); finger = true; go(); (document.activeElement as HTMLElement)?.closest('.hold') && (document.activeElement as HTMLElement).blur() } else raf = requestAnimationFrame(step) }
   b.addEventListener('pointerdown', (e) => { if (e.button || t0 || performance.now() < settled) return; t0 = performance.now(); raf = requestAnimationFrame(step) }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop); b.addEventListener('contextmenu', (e) => e.preventDefault()); b.addEventListener('click', (e) => { if (e.detail === 0) go() })
 }
-glass.addEventListener('pointerdown', () => { if (body.dataset.screen === 'live') { chrome(); void sound?.resume() } }); addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheet.open) done(); shut() } if (body.dataset.screen === 'live') chrome() })
+/** Small fingers tap everything, so everything answers: gold dust and a bell, Rudolph's nose lights up, and Santa picks up whatever was tapped on his desk. */
+const TOYS: Record<string, string> = { mug: 'cocoa', cookie: 'cookie', gift: 'wrap', teddy: 'teddy', book: 'book', bells: 'bells', quill: 'list' }
+function touch(e: PointerEvent) {
+  if (!actor || (e.target as HTMLElement).closest('button, dialog, input, #self')) return
+  const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; if (x < 0 || x > 1 || y < 0 || y > 1) return
+  magic.touch(x * canvas.clientWidth, y * canvas.clientHeight); sound?.touch()
+  const nose = actor.elves.rudolph.spot(); if (nose && Math.hypot((nose.x + 1) / 2 - x, ((1 - nose.y) / 2 - y) * (r.height / r.width)) < Math.min(0.24, 120 / r.width)) { actor.elves.rudolph.boop(); sound?.foley('bells'); return }
+  const toy = !actor.holding && !sound?.singing && actor.props.at(x * 2 - 1, 1 - y * 2); if (toy && TOYS[toy]) actor.play(TOYS[toy])
+}
+glass.addEventListener('pointerdown', (e) => { if (body.dataset.screen === 'live') { chrome(); void sound?.resume(); touch(e) } }); addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheet.open) done(); shut() } if (body.dataset.screen === 'live') chrome() })
 $('ring').onclick = ring; $('accept').onclick = accept; $('decline').onclick = () => { close(); ready() }; hold($('again'), () => { ready(); void ring() })
 hold($('mute'), () => setMuted(!muted))
 hold($('video'), () => showCamera($('video').getAttribute('aria-pressed') === 'true'))

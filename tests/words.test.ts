@@ -89,6 +89,11 @@ test('when a grown-up has left the room he is always told to send for them', () 
   for (const s of ['I did it by myself!', 'mommy made pancakes', 'daddy got me a truck', 'the reindeer went up', 'hey santa, meet Cameron', 'grandma is visiting', 'they go vroom', 'where is Rudolph', "he's a little shy", 'mommy is here', 'thank you santa, he loves the train', 'my train went away under the couch', 'can mommy say hi']) assert.ok(!told(s), s)
   assert.ok(!/Do not|grown-up may/.test(safeLine(turn({ kind: 'said', text: 'mommy went upstairs' })).text))
 })
+test('when Santa calls Rudolph in, Rudolph comes, once, and never when he is only in a story', () => {
+  const visits = (s: string) => { const p = new StageParser(), a = p.push(s), b = p.end(); return [...a.segments, ...b.segments].flatMap((x) => x.cues).filter((c) => c.name === 'rudolph').length }
+  for (const s of ['Rudolph! [rudolph] Somebody wants to say hello!', 'Look, here comes Rudolph! He smelled the carrots.', 'Say hello to Rudolph!', 'Rudolph, come in! [rudolph] Here comes Rudolph!', 'Oh! Here is Rudolph! [rudolph]']) assert.equal(visits(s), 1, s)
+  for (const s of ['Rudolph sneezed so loud this morning!', 'Rudolph has a shiny red nose!', 'The reindeer are munching carrots.', 'I will tell Rudolph you said hi!']) assert.equal(visits(s), 0, s)
+})
 test('if he says the elves are singing, they sing', () => {
   const sings = (s: string) => { const p = new StageParser(), a = p.push(s), b = p.end(); return [...a.segments, ...b.segments].flatMap((x) => x.cues).filter((c) => c.name === 'carol').length }
   for (const s of ['The elves! They are singing in the workshop! [happy] Can you clap?', 'Shh, listen! [carol] Here come the elves!', 'Do you hear the elves singing?', 'Pip is singing Jingle Bells! [elf] The elves are singing too!', 'Songs! [carol] The elves are singing! They sing so loud!', 'Los elfos est\u00e1n cantando!']) assert.equal(sings(s), 1, s)

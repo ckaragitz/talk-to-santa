@@ -36,7 +36,7 @@ interface Clip { dur: number; keys: Key[]; live?: (t: number, c: Performance) =>
 
 export type Mood = 'warm' | 'happy' | 'excited' | 'gentle' | 'curious' | 'proud' | 'sleepy' | 'surprised' | 'thinking' | 'laughing'
 const MOODS: Record<Mood, Shape> = {
-  warm: { mouthSmile: 0.7, cheekSquint: 0.42, cheekRaiser: 0.2, browInnerUp: 0.34, browOuterUp: 0.24, eyeSquint: 0.08, mouthDimple: 0.2 }, happy: { mouthSmile: 1.0, cheekSquint: 0.48, cheekRaiser: 0.3, browInnerUp: 0.3, browOuterUp: 0.42, eyeSquint: 0.05, eyeWide: 0.08, mouthDimple: 0.35, mouthUpperUp: 0.14 },
+  warm: { mouthSmile: 0.78, cheekSquint: 0.5, cheekRaiser: 0.25, browInnerUp: 0.5, browOuterUp: 0.22, eyeSquint: 0.1, mouthDimple: 0.25, mouthPress: 0.1 }, happy: { mouthSmile: 1.0, cheekSquint: 0.48, cheekRaiser: 0.3, browInnerUp: 0.3, browOuterUp: 0.42, eyeSquint: 0.05, eyeWide: 0.08, mouthDimple: 0.35, mouthUpperUp: 0.14 },
   excited: { mouthSmile: 1.0, cheekSquint: 0.7, browInnerUp: 0.6, browOuterUp: 0.62, eyeWide: 0.16, mouthUpperUp: 0.25, jawOpen: 0.1, mouthLowerDown: 0.15 }, gentle: { mouthSmile: 0.64, cheekSquint: 0.36, browInnerUp: 0.55, eyeSquint: 0.26, mouthDimple: 0.2 }, curious: { mouthSmile: 0.62, browInnerUp: 0.5, browOuterUp_L: 0.75, browOuterUp_R: 0.3, eyeWide: 0.2, cheekSquint: 0.15 },
   proud: { mouthSmile: 0.8, cheekSquint: 0.55, browOuterUp: 0.3, eyeSquint: 0.3, mouthPress: 0.15, mouthDimple: 0.4 }, sleepy: { mouthSmile: 0.75, eyeBlink: 0.14, browInnerUp: 0.4, cheekSquint: 0.2 }, surprised: { jawOpen: 0.34, mouthFunnel: 0.35, eyeWide: 0.72, browInnerUp: 0.85, browOuterUp: 0.8, mouthSmile: 0.2 }, thinking: { mouthSmile: 0.28, mouthLeft: 0.22, mouthPress: 0.2, browInnerUp: 0.3, browDown_L: 0.18, browOuterUp_R: 0.5, eyeSquint: 0.2 },
   laughing: { mouthSmile: 1.0, jawOpen: 0.3, mouthUpperUp: 0.4, mouthLowerDown: 0.4, cheekSquint: 1.0, cheekRaiser: 0.7, eyeSquint: 0.75, browInnerUp: 0.35, noseSneer: 0.12, mouthStretch: 0.1 },
@@ -78,6 +78,11 @@ const CLIPS: Record<string, Clip> = {
   look_around: { dur: 2.8, keys: [{ t: 0, head: [0, -0.36, 0.05], face: MOODS.curious, do: (c) => c.look(-0.5, 0.02, 1.0) }, { t: 1.3, head: [0, 0, 0], face: MOODS.happy }] },
   elf: { dur: 2.8, keys: [{ t: 0, do: (c) => c.elves.summon(), face: MOODS.surprised }, { t: 0.35, head: [0, 0.36, 0.04], face: MOODS.excited, do: (c) => c.look(0.45, 0, 1.0) }, { t: 1.6, head: [0, 0, 0], face: MOODS.happy }] },
 
+  // Rudolph puts his head in: Santa is delighted, shows him off, and chuckles when he gets a look back
+  rudolph: { dur: 7.0, keys: [{ t: 0, do: (c) => { c.elves.reindeer(-1); c.onSound?.('snuffle') }, face: MOODS.surprised }, { t: 0.4, head: [0, -0.34, 0.04], face: MOODS.excited, do: (c) => c.look(-0.45, 0.02, 1.4) }, { t: 1.4, R: 'open' }, { t: 1.9, head: [0, 0, 0.05], face: MOODS.happy, do: (c) => c.look(0, 0, 0.8) }, { t: 3.0, R: 'desk' }, { t: 3.3, head: [0.03, -0.36, -0.04], face: MOODS.laughing, do: (c) => { c.look(-0.45, 0.02, 1.5); c.onSound?.('snuffle') } }, { t: 4.9, head: [0, 0, 0], face: MOODS.excited }, { t: 6.0, head: [0, -0.28, 0.02], face: MOODS.happy, do: (c) => c.look(-0.4, 0, 0.7) }, { t: 6.7, head: [0, 0, 0] }] },
+  // he throws his hands up and it snows in the room
+  snow: { dur: 6.0, keys: [{ t: 0, L: 'clapA', R: 'clapA', face: MOODS.excited, do: (c) => { c.onSnow?.(); c.onSound?.('shimmer') } }, { t: 0.45, L: 'open', R: 'open', head: [-0.12, 0, 0.03] }, { t: 1.0, head: [-0.20, -0.12, 0.06], face: MOODS.surprised, do: (c) => c.look(-0.12, 0.42, 1.3) }, { t: 2.4, head: [-0.17, 0.16, -0.05], face: MOODS.excited, do: (c) => c.look(0.18, 0.42, 1.2) }, { t: 3.7, head: [0, 0, 0.05], face: MOODS.happy, do: (c) => c.look(0, 0, 0) }, { t: 5.3, L: 'desk', R: 'desk', head: [0, 0, 0] }] },
+
   cocoa: { dur: 7.2, close: 0.15, props: ['mug'], keys: [
     { t: 0, reach: [['Right', 'mug', 0.75]], head: [0.16, -0.24, 0], face: MOODS.happy, lean: 0.07, do: (c) => c.look(-0.35, -0.42, 0.9) }, { t: 0.85, take: ['mug'], to: { mug: { p: [-13, -36, 34], q: rot(0, 0.35), w: 7 } }, head: [0.05, -0.1, 0], lean: 0.02 },
     { t: 1.45, to: { mug: { lips: [0, 0.6, 3.4], q: rot(-0.05, 0.75), w: 7 } }, face: { mouthPucker: 0.55, mouthFunnel: 0.2, browInnerUp: 0.5, cheekSquint: 0.3 }, head: [0.1, 0, 0] }, { t: 2.5, to: { mug: { lips: [0, 0, 0.2], q: rot(-0.34, 0.8), w: 8 } }, face: { mouthPucker: 0.5, mouthFunnel: 0.25, jawOpen: 0.08, eyeBlink: 0.95, browInnerUp: 0.5 }, head: [-0.1, 0, 0], do: (c) => c.onSound?.('sip') },
@@ -110,7 +115,7 @@ const CLIPS: Record<string, Clip> = {
     live: (t, c) => { const k = sm(t, 1.7, 2.0) * (1 - sm(t, 4.3, 4.6)); c.props.teddyWave(k * (2.35 + 0.42 * sin(t * 12))); c.sway('teddy', 0, 0.07 * sin(t * 6) * k, [0, 0.8 * Math.abs(sin(t * 6)) * k, 0]) }, end: (c) => c.props.teddyWave(0) },
 
   list: { dur: 10.4, close: 0.1, props: ['list', 'quill'], keys: [
-    { t: 0, reach: [['Left', 'list', 0.65]], head: [0.2, 0.22, 0], face: MOODS.proud, do: (c) => { c.look(0.35, -0.5, 0.8); c.props.setCheck(0); c.props.unroll(0) } }, { t: 0.72, take: ['list'], to: { list: { p: [22, -40, 27], q: rot(1.0), w: 10 } } }, { t: 1.0, to: { list: { p: [-2, -18.5, 32], q: rot(-0.10), w: 7 } }, head: [0.06, 0.05, 0], do: (c) => c.onSound?.('paper') },
+    { t: 0, reach: [['Left', 'list', 0.65]], head: [0.2, 0.22, 0], face: MOODS.proud, do: (c) => { c.look(0.35, -0.5, 0.8); c.props.setCheck(0); c.props.unroll(0) } }, { t: 0.72, take: ['list'], to: { list: { p: [22, -40, 27], q: rot(1.0), w: 10 } } }, { t: 1.0, to: { list: { p: [-2, -18.5, 35], q: rot(-0.10), w: 7 } }, head: [0.06, 0.05, 0], do: (c) => c.onSound?.('paper') },
     { t: 1.3, reach: [['Right', 'quill', 0.7]], lean: 0.08 }, { t: 2.1, take: ['quill'], to: { quill: { follow: nib, w: 9 } }, head: [0.26, -0.04, 0], face: { ...MOODS.curious, mouthPress: 0.2 }, lean: 0.03 }, { t: 4.4, face: { ...MOODS.surprised, mouthSmile: 0.6 }, head: [0.22, -0.1, 0] }, { t: 4.7, do: (c) => c.onSound?.('check'), face: MOODS.excited }, { t: 5.7, head: [-0.02, 0, 0.05], face: MOODS.excited, do: (c) => c.look(0, 0, 0) },
     { t: 6.1, to: { quill: { home: true, w: 7 } } }, { t: 7.1, drop: ['quill'], free: ['Right'], lean: 0 }, { t: 7.4, R: 'thumb', face: MOODS.proud }, { t: 8.7, R: 'desk' }, { t: 8.9, to: { list: { p: [22, -40, 27], q: rot(1.0), w: 8 } } }, { t: 9.35, to: { list: { home: true, w: 9 } } }, { t: 9.85, drop: ['list'], free: ['Left'], head: [0, 0, 0] }],
     live: (t, c) => { const o = sm(t, 1.35, 1.95), b = t > 1.9 && t < 2.8 ? 0.035 * sin((t - 1.9) * 16) * Math.exp(-(t - 1.9) * 4) : 0; c.props.unroll(o * (1 - sm(t, 8.5, 9.0)) + b); c.scan = clamp((t - 2.6) / 1.6, 0, 1); c.checkK = clamp((t - 4.7) / 0.55, 0, 1); c.props.setCheck(c.checkK); if (t > 2.4 && t < 5.5) c.look(-0.08 + 0.06 * sin(t * 5), -0.40, 0.1) }, end: (c) => c.props.unroll(0) },
@@ -124,7 +129,7 @@ const CLIPS: Record<string, Clip> = {
 }
 export const GESTURES = Object.keys(CLIPS)
 export const MOOD_NAMES = Object.keys(MOODS) as Mood[]
-export type Sound = 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
+export type Sound = 'snuffle' | 'shimmer' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
 
 /** Critically damped spring: smooth, no overshoot, safe to retarget at any moment. */
 class Spring { x = 0; v = 0; constructor(public w = 9, x = 0) { this.x = x } to(t: number, dt: number, w = this.w) { const e = Math.exp(-w * dt), d = this.x - t, c = (this.v + w * d) * dt; this.v = (this.v - w * c) * e; return (this.x = t + (d + c) * e) } }
@@ -174,6 +179,8 @@ export class Performance {
   mode: 'idle' | 'listening' | 'thinking' | 'speaking' = 'idle'
   mood: Mood = 'warm'
   onSound?: (s: Sound) => void
+  /** snow falls in front of the picture, so the page draws it */
+  onSnow?: () => void
   /** live inputs, 0..1 */
   voice = 0
   childVoice = 0
@@ -225,6 +232,8 @@ export class Performance {
 
   // ---- public
   get current() { return this.clip?.name ?? null }
+  /** something from the desk is in his hands */
+  get holding() { return !!this.clip?.c.props }
   get clipTime() { return this.clip?.t ?? 0 }
   play(name: string) {
     if (name in MOODS) { this.mood = name as Mood; return }

@@ -2,9 +2,11 @@
 
 A video call with Santa for a very young child. He is a real-time 3D character who listens, talks, laughs, drinks cocoa, wraps presents, rings bells, checks his Nice List, reads from a big story book, and is interrupted by elves. His mind is a [Claude Managed Agent](https://platform.claude.com/docs/en/managed-agents/overview) and his voice is ElevenLabs.
 
+Children can touch the screen, too. Every tap makes gold dust and a small bell, Santa picks up whatever is tapped on his desk, Rudolph's nose lights up under a finger, and now and then it snows right in Santa's room.
+
 ## How a call works
 
-1. A grown-up opens the site, types the family code once per device, and taps **Ring now**. The browser's camera and microphone questions appear now, not in front of the child.
+1. A grown-up opens the site, types the North Pole secret code, and taps **Ring now**. The browser's camera and microphone questions appear now, not in front of the child.
 2. The device rings. The child taps the big green button.
 3. Santa laughs and says hello. If nobody told him the child's name, he asks who is calling and remembers it on that device.
 4. Small hands tap everything, so hanging up and the grown-up menu both need a long press.
@@ -45,7 +47,7 @@ gcloud run deploy santa --source . --allow-unauthenticated --set-secrets ANTHROP
 
 There is no database. These limits work together:
 
-- **Family code.** Nothing that costs money runs without it. It is asked for on every visit; a signed cookie lasts until the browser closes, three hours at most. Wrong guesses are slowed down. Changing `FAMILY_CODE` signs everyone out.
+- **The North Pole secret code.** Nothing that costs money runs without it. It is asked for on every visit; a signed cookie lasts until the browser closes, three hours at most. Wrong guesses are slowed down. Changing `FAMILY_CODE` signs everyone out.
 - **A dollar limit on every call,** `CALL_BUDGET_CENTS` (150 = $1.50), enforced by Anthropic on Claude usage. Santa says goodbye when it is reached.
 - **A daily limit,** `CALLS_PER_DAY` (25), counted from Anthropic's own list of sessions, and a separate one for reading wish lists from photos, `PHOTOS_PER_DAY` (20).
 - **A time limit,** `CALL_MINUTES` (20).

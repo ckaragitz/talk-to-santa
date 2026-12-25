@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { loadAsset, type Asset, type Pace } from './asset.ts'
+import { EDITION, loadAsset, type Asset, type Pace } from './asset.ts'
 import { Head } from './head.ts'
 import { Strands, undercoat } from './strands.ts'
 import { Stage } from './stage.ts'
@@ -29,22 +29,22 @@ export class Santa {
 
   static async load(canvas: HTMLCanvasElement, base = '/assets/santa/', onProgress?: (f: number) => void, pace?: Pace) {
     const tl = new THREE.TextureLoader()
-    const T = (n: string, repeat = false) => tl.loadAsync(base + n).then((t) => {
+    const T = (n: string, repeat = false) => tl.loadAsync(base + n + EDITION).then((t) => {
       t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping
       return pace ? (t.image as HTMLImageElement).decode().then(() => t, () => t) : t
     })
-    const [asset, albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN] = await Promise.all([
+    const [asset, albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN, elfSkin, elfMask, folk] = await Promise.all([
       loadAsset(base, onProgress, pace), T('skin_albedo.webp'), T('skin_normal.webp'), T('skin_wrinkle.webp'), T('skin_orm.webp'), T('skin_detail.webp', true), T('room.webp'),
-      T('velvet_n.webp', true), T('wool_n.webp', true), T('leather_n.webp', true), T('wood_d.webp', true), T('wood_n.webp', true),
+      T('velvet_n.webp', true), T('wool_n.webp', true), T('leather_n.webp', true), T('wood_d.webp', true), T('wood_n.webp', true), T('elf_skin.webp'), T('elf_mask.webp'), loadAsset(base, undefined, pace, 'elf'),
     ])
-    await pace?.(); const tex = { albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN }, santa = new Santa(canvas, asset, tex)
+    await pace?.(); const tex = { albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN, elfSkin, elfMask }, santa = new Santa(canvas, asset, tex, folk)
     await santa.finish(pace); if (pace) for (const t of Object.values(tex)) { santa.stage.renderer.initTexture(t); await pace() }
     return santa
   }
 
   readonly stage: Stage
-  private constructor(canvas: HTMLCanvasElement, readonly asset: Asset, readonly tex: Record<string, THREE.Texture>) {
+  private constructor(canvas: HTMLCanvasElement, readonly asset: Asset, readonly tex: Record<string, THREE.Texture>, /** the elves' faces and hair */ readonly folk: Asset) {
     const stage = (this.stage = new Stage(canvas, asset, tex.room)), u = stage.u, m = asset.meta
     this.head = new Head(asset, tex, u)
     stage.scene.add(this.head.group)

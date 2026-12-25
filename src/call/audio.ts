@@ -2,7 +2,7 @@ import { visemes, type Mouth, type Timing } from '../santa/visemes.ts'
 import { pcm, type Cue, type Take } from './net.ts'
 
 const RATE = 24000
-export type Foley = 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
+export type Foley = 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check' | 'snuffle' | 'shimmer'
 
 export class Sound {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' })
@@ -33,6 +33,9 @@ export class Sound {
     else if (n === 'munch') for (let i = 0; i < 3; i++) this.noise(t + i * 0.05 + r() * 0.02, 0.05, 0.22, 1700 + r() * 1200, 1.2)
     else if (n === 'ribbon') this.noise(t, 0.34, 0.07, 2600, 1.4, 5200)
     else if (n === 'paper') { this.noise(t, 0.26, 0.10, 3200, 0.8, 1800); this.noise(t + 0.12, 0.2, 0.06, 4600, 1) }
+    // Rudolph: the bells on his collar, and two soft puffs through a big nose
+    else if (n === 'snuffle') { this.foley('bells'); for (const [at, d, v] of [[0.95, 0.16, 0.10], [1.22, 0.13, 0.08], [1.46, 0.34, 0.13]]) { this.noise(t + at, d, v, 620, 1.1, 340); this.noise(t + at, d, v * 0.4, 1500, 0.9, 900) } }
+    else if (n === 'shimmer') for (let i = 0; i < 18; i++) { const at = t + i * 0.075 + r() * 0.03, f = 523.25 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + (i < 10 ? Math.floor(i / 5) : Math.floor((19 - i) / 5)) + 1); this.tone(f, at, 1.1, 0.032); this.tone(f * 2.76, at, 0.3, 0.008) }
     else { this.noise(t, 0.09, 0.09, 3800, 2, 2600); this.noise(t + 0.1, 0.16, 0.12, 3000, 2, 5200); this.tone(1568, t + 0.24, 0.5, 0.05); this.tone(2093, t + 0.32, 0.6, 0.05) }
   }
   /** The elves' choir: a real recording (tools/assets/elves.py), fetched ahead of the call. */
@@ -52,6 +55,9 @@ export class Sound {
   }
   /** The notes already queued go silent with their own volume knob, so they cannot come back over his hello. */
   stopRing() { const b = this.bell; this.ringing++; this.bell = null; if (!b) return; const t = this.ctx.currentTime; b.gain.setValueAtTime(0.5, t); b.gain.linearRampToValueAtTime(0, t + 0.08); setTimeout(() => b.disconnect(), 200) }
+  /** One small bell for each touch, stepping up a tune, soft enough not to talk over him. */
+  private step = 0; private lastTouch = 0
+  touch() { const t = this.ctx.currentTime + 0.005; if (t - this.lastTouch < 0.05) return; if (t - this.lastTouch > 3) this.step = 0; this.lastTouch = t; const tune = [0, 4, 7, 12, 7, 9, 12, 16, 12, 14, 16, 19], f = 1046.5 * 2 ** (tune[this.step++ % tune.length] / 12); this.tone(f, t, 0.5, 0.05); this.tone(f * 2.76, t, 0.16, 0.012) }
   chime(up: boolean) { const t = this.ctx.currentTime + 0.02; (up ? [659, 988, 1319] : [784, 587, 440]).forEach((f, i) => this.tone(f, t + i * 0.11, 0.35, 0.1, 'sine', this.out)) }
 }
 

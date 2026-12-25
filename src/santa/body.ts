@@ -36,7 +36,7 @@ export class Body {
     this.skeleton = new THREE.Skeleton(this.bones, this.inv)
     scene.add(this.root)
     const mats: Record<string, THREE.ShaderMaterial> = {
-      coat: cloth('VELVET', u, { normal: tex.velvet }, { ao: true, scale: 1.6, jiggle: true, lift: this.lift }), gloves: cloth('WOOL', u, { normal: tex.wool }, { ao: true, scale: 0.5, lift: this.lift }),
+      coat: cloth('VELVET', u, { normal: tex.velvet }, { ao: true, scale: 1.6, jiggle: true, lift: this.lift }), gloves: cloth('WOOL', u, { normal: tex.wool }, { ao: true, scale: 2.2, lift: this.lift }),
       belt: cloth('LEATHER', u, { normal: tex.leather }, { ao: true, jiggle: true }), buckle: cloth('GOLD', u, {}, { ao: true, jiggle: true }), fur: cloth('FELT', u, {}, { ao: true, jiggle: true }),
     }
     const flat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })

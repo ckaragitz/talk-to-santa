@@ -48,7 +48,7 @@ export class Head {
 
     this.local = {
       uAlbedo: { value: tex.albedo }, uNormal: { value: tex.normal }, uWrinkle: { value: tex.wrinkle }, uOrm: { value: tex.orm }, uDetail: { value: tex.detail },
-      uSmile: { value: 0 }, uBrow: { value: 0 }, uFlush: { value: 0 }, uMouth: { value: 0 }, uPupil: { value: 0.47 },
+      uSmile: { value: 0 }, uBrow: { value: 0 }, uFlush: { value: 0 }, uMouth: { value: 0 }, uPupil: { value: 0.54 },
       uEyeC: { value: m.eyes.map((e) => new THREE.Vector3(...(e.c as [number, number, number]))) },
       uEyeAx: { value: m.eyes.map((e) => new THREE.Vector3(...(e.axis as [number, number, number]))) },
       uEyeM: { value: [new THREE.Matrix3(), new THREE.Matrix3()] },
@@ -60,19 +60,7 @@ export class Head {
     this.evaluate()
   }
 
-  private material(name: string, u: Uniforms): THREE.Material {
-    const eye = name === 'M_ScleraLeft' ? 0 : name === 'M_ScleraRight' ? 1 : -1
-    const kind = eye >= 0 ? 'EYE' : name === 'M_Face' ? 'FACE' : name === 'M_BackHead' ? 'BACK' : name === 'M_Teeth' ? 'TEETH' : name === 'M_GumsTongue' ? 'GUMS'
-      : name === 'M_LacrimalFluid' ? 'WET' : name === 'M_EyeOcclusion' ? 'OCC' : 'LASH'
-    const see = kind === 'WET' || kind === 'OCC'
-    return new THREE.ShaderMaterial({
-      name, defines: { [kind]: 1, EYEI: Math.max(eye, 0) }, uniforms: { ...u, ...this.local },
-      transparent: see, depthWrite: !see, blending: kind === 'WET' ? THREE.AdditiveBlending : THREE.NormalBlending,
-      side: kind === 'LASH' || kind === 'GUMS' ? THREE.DoubleSide : THREE.FrontSide,
-      polygonOffset: see, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-      vertexShader: HEAD_VERT, fragmentShader: LIGHTS + NOISE + TANGENT + HEAD_FRAG,
-    })
-  }
+  private material(name: string, u: Uniforms) { return headMaterial(name, { ...u, ...this.local }) }
 
   /** Apply blendshape weights -> positions, normals and beard-root displacements. */
   evaluate() {
@@ -118,8 +106,27 @@ export class Head {
   get skinVertexCount() { return this.faceVerts }
 }
 
+/** Skin, eyes, teeth and gums, for Santa and (with `elf`) for his helpers. */
+export function headMaterial(name: string, uniforms: Uniforms, elf = false): THREE.ShaderMaterial {
+  const eye = name === 'M_ScleraLeft' ? 0 : name === 'M_ScleraRight' ? 1 : -1
+  const kind = eye >= 0 ? 'EYE' : name === 'M_Face' ? 'FACE' : name === 'M_BackHead' ? 'BACK' : name === 'M_Teeth' ? 'TEETH' : name === 'M_GumsTongue' ? 'GUMS'
+    : name === 'M_LacrimalFluid' ? 'WET' : name === 'M_EyeOcclusion' ? 'OCC' : 'LASH'
+  const see = kind === 'WET' || kind === 'OCC'
+  return new THREE.ShaderMaterial({
+    name, defines: { [kind]: 1, EYEI: Math.max(eye, 0), ...(elf ? { ELF: 1 } : {}) }, uniforms,
+    transparent: see, depthWrite: !see, blending: kind === 'WET' ? THREE.AdditiveBlending : THREE.NormalBlending,
+    side: kind === 'LASH' || kind === 'GUMS' ? THREE.DoubleSide : THREE.FrontSide,
+    polygonOffset: see, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    vertexShader: HEAD_VERT, fragmentShader: LIGHTS + NOISE + TANGENT + HEAD_FRAG,
+  })
+}
+
 const HEAD_VERT = /* glsl */ `
+#ifdef ELF
+attribute vec3 aOpen, aBlink; uniform float uOpen, uBlink;
+#else
 attribute vec3 aRest;
+#endif
 varying vec3 vP, vN, vO, vR; varying vec2 vUv;
 uniform mat3 uEyeM[2]; uniform vec3 uEyeC[2];
 void main() {
@@ -135,7 +142,15 @@ void main() {
   #ifdef LASH
     p = mix(p, p, 1.);
   #endif
-  vR = aRest; vUv = uv;
+  #ifdef ELF
+    #ifndef EYE
+      p += (aOpen * uOpen + aBlink * uBlink) * 5.46117;
+    #endif
+    vR = position;
+  #else
+    vR = aRest;
+  #endif
+  vUv = uv;
   vec4 w = modelMatrix * vec4(p, 1.);
   vP = w.xyz; vN = normalize(mat3(modelMatrix) * n);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -145,12 +160,15 @@ const HEAD_FRAG = /* glsl */ `
 varying vec3 vP, vN, vO, vR; varying vec2 vUv;
 uniform sampler2D uAlbedo, uNormal, uWrinkle, uOrm, uDetail;
 uniform float uSmile, uBrow, uFlush, uMouth, uPupil;
+#ifdef ELF
+uniform vec3 uTone, uHair, uIris; uniform float uFreckle;
+#endif
 uniform vec3 uEyeC[2], uEyeAx[2]; uniform mat3 uEyeM[2];
 
 vec3 skinLight(vec3 L, vec3 C, vec3 nr, vec3 ng, vec3 nb, vec3 V, vec3 alb, float rough, vec3 vis) {
   vec3 w = vec3(.44, .20, .11), ndl = vec3(dot(nr, L), dot(ng, L), dot(nb, L));
   vec3 d = max((ndl + w) / ((1. + w) * (1. + w)), 0.);
-  float s = specBRDF(nb, V, L, rough, .028) * .82 + specBRDF(nb, V, L, rough * .52, .028) * .18;
+  float s = specBRDF(nb, V, L, rough, .028) * .88 + specBRDF(nb, V, L, rough * .6, .028) * .12;
   return C * vis * (alb * d + vec3(s) * PI * step(0., dot(nr, L)));
 }
 
@@ -159,26 +177,41 @@ void main() {
 #if defined(FACE) || defined(BACK)
   vec3 alb = vec3(.70, .405, .30), nT = vec3(0, 0, 1); float rough = .52, ao = 1.;
   mat3 F = frame(N, vP, vUv);
-  #ifdef FACE
+  #ifdef ELF
+    vec3 mk = vec3(0.); alb = vec3(.79, .50, .37);
+    #ifdef FACE
+      alb = pow(texture(uAlbedo, vUv).rgb, vec3(2.2)); mk = texture(uOrm, vUv).rgb;
+    #endif
+    alb *= uTone; alb = mix(alb, uHair * .55, mk.r * .85); alb *= 1. - vec3(.30, .48, .56) * mk.g * uFreckle; rough = .50 - .08 * mk.b;
+    vec2 nd = (texture(uDetail, vUv * 9.).xy * 2. - 1.) * .5; nT = normalize(vec3(nd * .28, 1.));
+  #elif defined(FACE)
     vec3 a = texture(uAlbedo, vUv).rgb; alb = pow(a, vec3(2.2));
     vec3 orm = texture(uOrm, vUv).rgb; ao = orm.r; rough = orm.g;
     vec3 n1 = texture(uNormal, vUv).xyz * 2. - 1., wr = texture(uWrinkle, vUv).xyz;
-    vec2 nd = (texture(uDetail, vUv * 9.).xy * 2. - 1.) * .55 + (texture(uDetail, vUv * 21. + .37).xy * 2. - 1.) * .35;
+    vec3 d1 = texture(uDetail, vUv * 7.).xyz * 2. - 1., d2 = texture(uDetail, vUv * 17. + .37).xyz * 2. - 1.; vec2 nd = d1.xy * .62 + d2.xy * .42; float pore = clamp(length(nd) * 1.1, 0., 1.);
     float dyn = mix(uSmile, uBrow, wr.z); vec2 n2 = (wr.xy * 2. - 1.) * dyn;
     nd *= 1. - orm.b * .7;
-    nT = normalize(vec3(n1.xy + n2 + nd * .42, 1.));
-    ao *= 1. - .30 * smoothstep(.10, .55, length(n2));
+    nT = normalize(vec3(n1.xy + n2 * .9 + nd * .60, 1.)); rough = clamp(rough + .06 + .16 * pore, .3, .85); alb *= 1. - vec3(.10, .15, .16) * pore * (1. - orm.b);
+    ao = mix(1., ao, .6) * (1. - .22 * smoothstep(.10, .55, length(n2)));
+    // under the beard the skin is as pale as the hair, so no gap between two locks shows a bare chin
+    float ax = abs(vR.x), ln = ax < 2.4 ? -5.9 : ax < 4.6 ? mix(-5.9, -3.9, (ax - 2.4) / 2.2) : ax < 7. ? mix(-3.9, .6, (ax - 4.6) / 2.4) : 3.; alb = mix(alb, vec3(.55, .555, .55), smoothstep(.1, -.9, vR.y - ln) * step(3., vR.z + ax)); if (ax > 7.3 && vR.z < 3. && vR.y < 6.) discard;          // his ears are tucked away under his hair
     // a jolly flush that deepens when he laughs
     float red = smoothstep(.02, .20, alb.r - alb.g * 1.35 - .08);
-    alb *= mix(vec3(1.), vec3(1.03, .84, .84), red * uFlush);
+    alb *= mix(vec3(1.), vec3(1.02, .88, .88), red * uFlush);
   #else
+    if (abs(vR.x) > 7.3 && vR.y < 6.) discard;
+    alb = mix(alb, vec3(.55, .555, .55), max(smoothstep(2., 0., vR.y), smoothstep(5.6, 6.6, abs(vR.x))));
     nT = normalize(vec3((texture(uDetail, vUv * 14.).xy * 2. - 1.) * .4, 1.));
   #endif
   vec3 nb = normalize(F * nT), ng = normalize(mix(nb, N, .45)), nr = normalize(mix(nb, N, .72));
   float sh = shadowAt(vP, N, .010);
   // soft occlusion where hat, beard and brows meet the skin
-  float hat = smoothstep(9.6, 6.9, vR.y - .12 * abs(vR.x)); ao *= mix(.42, 1., hat);
-  float bd = smoothstep(-6.2, -2.0, vR.y - abs(vR.x) * .30 + 1.2); ao *= mix(.55, 1., bd);
+  #ifdef ELF
+    ao *= mix(.40, 1., smoothstep(8.8, 6.4, vR.y)) * mix(.45, 1., smoothstep(-9.5, -5.5, vR.y));
+  #else
+    float hat = smoothstep(9.6, 6.9, vR.y - .12 * abs(vR.x)); ao *= mix(.34, 1., hat);
+    float bd = smoothstep(-6.2, -2.0, vR.y - abs(vR.x) * .30 + 1.2); ao *= mix(.55, 1., bd);
+  #endif
   vec3 vis = vec3(pow(sh, .55), pow(sh, .85), sh) * mix(.6, 1., ao);
   vec3 c = skinLight(uKeyDir, uKeyCol, nr, ng, nb, V, alb, rough, vis);
   c += skinLight(uFillDir, uFillCol, nr, ng, nb, V, alb, rough, vec3(ao));
@@ -191,7 +224,7 @@ void main() {
   c += envMap(reflect(-V, nb), rough) * fr * ao * .45;
   gl_FragColor = vec4(c, 1.);
 #elif defined(EYE)
-  vec3 ax = uEyeAx[EYEI]; float ri = .72;
+  vec3 ax = uEyeAx[EYEI]; float ri = .80;
   vec3 U = normalize(cross(vec3(0, 1, 0), ax)), W = cross(ax, U);
   vec2 q = vec2(dot(vO, U), dot(vO, W)); float rr = length(q);
   vec3 vo = transpose(uEyeM[EYEI]) * V;                      // view in the eye's own frame (head rotation is small)
@@ -203,17 +236,20 @@ void main() {
   // iris: layered radial fibres around a collarette
   float f1 = fbm(vec2(a * 9., r * 2.2 + 3.)), f2 = vn(vec2(a * 34., r * 5.)), f3 = vn(vec2(a * 70., r * 3. + 9.));
   float fib = f1 * .55 + f2 * .3 + f3 * .25;
-  vec3 iris = mix(vec3(.035, .085, .150), vec3(.19, .34, .46), smoothstep(.25, .85, fib));
-  float coll = smoothstep(.13, .0, abs(r - (.52 + .05 * f1))); iris += vec3(.18, .15, .08) * coll * f2;
+  vec3 iris = mix(vec3(.028, .055, .085), vec3(.13, .215, .285), smoothstep(.25, .85, fib));
+  #ifdef ELF
+    iris = uIris * mix(.35, 1.45, smoothstep(.25, .85, fib));
+  #endif
+  float coll = smoothstep(.13, .0, abs(r - (.52 + .05 * f1))); iris += vec3(.15, .115, .055) * coll * f2;
   iris *= mix(1., .28, smoothstep(.76, 1.0, r)); iris *= .75 + .5 * smoothstep(.3, .7, r) * (1. - smoothstep(.7, 1., r));
   float pu = smoothstep(uPupil + .035, uPupil - .02, r + .015 * (f1 - .5)); iris *= 1. - pu;
   // caustic: light gathered on the far side of the iris
   vec3 ko = transpose(uEyeM[EYEI]) * uKeyDir; iris *= 1. + .9 * max(0., -dot(normalize(qi + 1e-4), vec2(dot(ko, U), dot(ko, W)))) * smoothstep(.35, .9, r);
   float lat = abs(q.x);
-  vec3 scl = mix(vec3(.74, .69, .655), vec3(.66, .43, .38), smoothstep(.95, 1.55, lat) * .85);
+  vec3 scl = mix(vec3(.66, .615, .585), vec3(.60, .42, .37), smoothstep(.95, 1.55, lat) * .75);
   vec2 vq = q * 5. + fbm(q * 4.) * 1.4; float vein = pow(1. - abs(vn(vq * vec2(.7, 2.4)) * 2. - 1.), 18.) * smoothstep(.85, 1.5, rr);
   scl = mix(scl, vec3(.62, .19, .16), vein * .42); scl *= .95 + .05 * vn(q * 9.);
-  float limb = smoothstep(ri * .93, ri * 1.10, rr);
+  float limb = smoothstep(ri * .90, ri * 1.14, rr);
   vec3 alb = mix(iris, scl, limb);
   float sh = mix(1., shadowAt(vP, N, .008), .75);
   vec3 nn = normalize(mix(N, normalize(mat3(1.) * uEyeM[EYEI] * ax), .25));
@@ -224,9 +260,9 @@ void main() {
   vec3 sn = normalize(mix(N, normalize(uEyeM[EYEI] * cn), bulge)); vec3 R = reflect(-V, sn);
   float fr = .025 + .6 * pow(1. - max(dot(sn, V), 0.), 5.);
   c += envMap(R, .02) * fr * 1.6;
-  c += uKeyCol * sh * smoothstep(.962, .985, dot(R, uKeyDir)) * .55;
+  c += uKeyCol * sh * smoothstep(.962, .985, dot(R, uKeyDir)) * .22;
   vec3 fx = normalize(cross(vec3(0, 1, 0), uFillDir)), fy = cross(uFillDir, fx); vec2 sc = vec2(dot(R, fx), dot(R, fy)) / max(dot(R, uFillDir), .01);
-  vec2 bx = smoothstep(vec2(.115, .20), vec2(.075, .15), abs(sc)); c += vec3(.95, .98, 1.05) * bx.x * bx.y * step(0., dot(R, uFillDir)) * .55;
+  sc -= vec2(-.34, .40); c += vec3(1., .97, .92) * smoothstep(.20, .11, length(sc * vec2(1., .9))) * step(0., dot(R, uFillDir)) * .75;   // one soft window-like glint, up and to the side: a shape in the middle of the pupil looks like a cat's eye
   gl_FragColor = vec4(c, 1.);
 #elif defined(TEETH) || defined(GUMS)
   #ifdef GUMS
@@ -242,18 +278,21 @@ void main() {
   #endif
   vec3 c = alb * (irradiance(N) + uKeyCol * max(dot(N, uKeyDir) * .7 + .3, 0.) * .4 + uFillCol * max(dot(N, uFillDir) * .7 + .3, 0.)) * deep * .85;
   c += (envMap(reflect(-V, N), rough) * .05 + uFillCol * specBRDF(N, V, uFillDir, rough, .04) * PI) * deep;
+  #if defined(ELF) && defined(GUMS)
+    c = alb * (irradiance(N) + uKeyCol * .25 + uFillCol * .5) * deep * .7;
+  #endif
   gl_FragColor = vec4(c, 1.);
 #elif defined(OCC)
   // lid shadow: dark against the lids, clear over the iris
   float e = min(vUv.y, 1. - vUv.y), s = min(vUv.x, 1. - vUv.x);
   float top = 1. - smoothstep(0., .34, 1. - vUv.y), bot = 1. - smoothstep(0., .16, vUv.y);
   float k = max(max(top * .72, bot * .5), 1. - smoothstep(0., .14, s) * 1.); 
-  gl_FragColor = vec4(vec3(.050, .014, .010), clamp(k * .8, 0., .9) + e * 0.);
+  gl_FragColor = vec4(vec3(.045, .020, .014), clamp(k * .92, 0., .92) + e * 0.);
 #elif defined(WET)
   vec3 R = reflect(-V, N); float fr = .03 + .5 * pow(1. - max(dot(N, V), 0.), 4.);
   gl_FragColor = vec4(envMap(R, .1) * fr * .8 + uKeyCol * specBRDF(N, V, uKeyDir, .18, .03) * 1.2 + uFillCol * specBRDF(N, V, uFillDir, .2, .03) * 1.2, 1.);
 #else
   float l = clamp(dot(N, uKeyDir) * .5 + .5, 0., 1.);
-  gl_FragColor = vec4(vec3(.30, .235, .18) * (irradiance(N) + uKeyCol * l * .5 + uFillCol * .4), 1.);
+  gl_FragColor = vec4(vec3(.36, .29, .23) * (irradiance(N) + uKeyCol * l * .5 + uFillCol * .4), 1.);
 #endif
 }`

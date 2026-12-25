@@ -39,7 +39,7 @@ def main():
     L = cv2.GaussianBlur(P, (0, 0), 1.5).max(-1, keepdims=True)
     amb = np.array([.34, .40, .50], np.float32) * (.42 + .58 * smoothstep(.02, .42, yy))[..., None]     # BGR, cooler and darker up top
     glow = smoothstep(.45, 1.6, L); P = P * (amb * (1 - glow) + np.array([.80, .95, 1.10], np.float32) * glow)
-    B = bokeh(P, float(os.environ.get('BLUR', 8)))
+    B = bokeh(P, float(os.environ.get('BLUR', 13)))
     ex = float(os.environ.get('EXPO', 1.5)); C = np.maximum(B * ex, 0)
     # keep highlights: store with a soft shoulder, undone in the shader (x = y/(1-y))
     enc = np.clip((C / (1 + C)) ** (1 / 2.2), 0, 1)

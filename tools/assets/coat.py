@@ -183,11 +183,11 @@ def main():
             if vol < 0: m['I'] = m['I'][:, ::-1]; m['N'] = -m['N']
     bones = [dict(name=b, parent=BONES.index(Y['P'][b]) if Y['P'][b] else -1, head=J[b].tolist()) for b in BONES]
     pickle.dump(dict(meshes=out, bones=bones), open(os.path.join(WORK, 'body.pkl'), 'wb'))
-    from hair import fur as grow
+    from hair import fur as grow, tufts
     fur = [(a[k], b[k], c[k]) for a, b, c in fur for k in [~((np.abs(a[:, 1] + 61) < 4.5) & (np.abs(a[:, 0]) < 7)) & ~((a[:, 1] > -20.5) & (np.abs(a[:, 0]) < 9) & (a[:, 2] > 0))]]
     R = np.concatenate([x[0] for x in fur]); Nn = np.concatenate([x[1] for x in fur]); B = np.concatenate([x[2] for x in fur]); pm = rng.permutation(len(R)); R, Nn, B = R[pm], Nn[pm], B[pm]
     C = grow(R, Nn, 2.1, curl=.13, flow=(0, -.30, 0), clump=5, spread=.24).astype(np.float32); m = C.shape[1]
-    d, _ = BT.query(R + Nn * 2.2); A = np.clip(d / 2.2, 0, 1)[:, None] * np.linspace(.62, 1, m)[None]; Kd = np.array([-.5, .6, .62]) / np.linalg.norm([-.5, .6, .62]); key = np.clip((Nn @ Kd)[:, None] * .75 + .4, .05, 1) * A
+    d, _ = BT.query(R + Nn * 2.2); A = np.clip(d / 2.2, 0, 1)[:, None] * np.linspace(.62, 1, m)[None]; Kd = np.array([-.5, .6, .62]) / np.linalg.norm([-.5, .6, .62]); key = np.clip((Nn @ Kd)[:, None] * .75 + .4, .05, 1) * A; C, A, key = tufts(C, 1.1, .50, A, key); C = C.astype(np.float32)
     pickle.dump([dict(name='suitfur', C=C, vid=np.full(len(C), 65535), width=.044, bones=B, ao=A, key=key)], open(os.path.join(WORK, 'bodyfur.pkl'), 'wb')); print('fur', C.shape)
 
 
