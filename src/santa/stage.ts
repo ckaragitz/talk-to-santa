@@ -40,11 +40,11 @@ export class Stage {
     d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter
     const key = v3(-0.5, 0.6, 0.62).normalize()
     this.u = {
-      uKeyDir: { value: key }, uKeyCol: { value: v3(1.32, 1.10, 0.88) },
-      uFillDir: { value: v3(0.12, -0.02, 1).normalize() }, uFillCol: { value: v3(0.23, 0.25, 0.29) },
+      uKeyDir: { value: key }, uKeyCol: { value: v3(1.62, 1.44, 1.24) },
+      uFillDir: { value: v3(0.12, -0.02, 1).normalize() }, uFillCol: { value: v3(0.21, 0.23, 0.26) },
       uFireDir: { value: v3(-0.86, -0.08, -0.38).normalize() }, uFireCol: { value: v3(1.3, 0.46, 0.12) },
-      uLampDir: { value: v3(0.84, 0.36, -0.42).normalize() }, uLampCol: { value: v3(1.0, 0.60, 0.24) },
-      uSH: { value: asset.meta.sh.map((c) => v3(c[0], c[1], c[2]).multiplyScalar(0.62)) }, uEnv: { value: env },
+      uLampDir: { value: v3(0.84, 0.36, -0.42).normalize() }, uLampCol: { value: v3(0.95, 0.64, 0.34) },
+      uSH: { value: asset.meta.sh.map((c) => v3(c[0] * 0.92, c[1], c[2] * 1.12).multiplyScalar(0.60)) }, uEnv: { value: env },
       uShadow: { value: d }, uShadowM: { value: new THREE.Matrix4() },
       uB: { value: Array.from({ length: MAX_BONES }, () => new THREE.Matrix4()) }, uChestM: { value: new THREE.Matrix4() },
       uSway: { value: v3(0, 0, 0) }, uJig: { value: v3(0, 0, 0) }, uPix: { value: 0.01 }, uTime: { value: 0 },
@@ -63,7 +63,7 @@ export class Stage {
           vec4 e = uInv * vec4(vQ, 1., 1.); vec3 d = uCamRot * normalize(e.xyz / e.w);
           vec2 p = d.xy / max(-d.z, .05); float f = tan(radians(52.)) * uZoom;
           vec2 uv = vec2(p.x / f, p.y * 1.4504 / f) * .5 + .5 + uShift; uv = clamp(uv, .002, .998);
-          vec3 c = pow(texture(uRoom, uv).rgb, vec3(2.2)); c = c / max(1. - c, .015);
+          vec3 c = pow(texture(uRoom, uv).rgb, vec3(2.2)); c = c / max(1. - c, .015); c = mix(vec3(dot(c, vec3(.3, .55, .15))), c, .70) * vec3(.95, 1., .96);   // the camera balances for the lamplight
           // twinkling fairy lights
           float lum = max(c.r, max(c.g, c.b)); vec2 cell = floor(uv * vec2(150., 104.) / 2.);
           float ph = h12(cell) * 6.28, tw = .5 + .5 * sin(uTime * (1.2 + 2.2 * h12(cell + 7.)) + ph); c *= 1. + smoothstep(1.2, 3., lum) * (tw - .5) * .55;
@@ -97,11 +97,12 @@ export class Stage {
           v = 15.5*x4*x2 - 40.14*x4*v + 31.96*x4 - 6.868*x2*v + .4298*x2 + .1191*v - .00232;
           v = mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116) * v; return v; }
         void main(){
-          vec2 q = vUv - .5; vec3 c = texture2D(t, vUv).rgb;
+          vec2 q = vUv - .5, o = .62 / uRes; vec3 c = texture2D(t, vUv).rgb * .36;                       // a phone's small lens is never pin sharp
+          c += (min(texture2D(t, vUv + vec2(o.x, o.y)).rgb, 20.) + min(texture2D(t, vUv + vec2(-o.x, o.y)).rgb, 20.) + min(texture2D(t, vUv + vec2(o.x, -o.y)).rgb, 20.) + min(texture2D(t, vUv - o).rgb, 20.)) * .16;
           c += texture2D(b0, vUv).rgb * .05 + texture2D(b1, vUv).rgb * .06 + texture2D(b2, vUv).rgb * .07;
           c *= uExp * (1. - .42 * dot(q, q) * 1.6);
-          c = agx(c); float l = dot(c, vec3(.2126,.7152,.0722)); c = pow(max(c, 0.), vec3(1.16)); c = mix(vec3(pow(l, 1.16)), c, 1.28);
-          float g = h12(gl_FragCoord.xy + fract(uTime) * 917.) - .5; c += g * .018 * (1. - l * .6);
+          c = agx(c); float l = dot(c, vec3(.2126,.7152,.0722)); c = pow(max(c, 0.), vec3(1.16)); c = mix(vec3(pow(l, 1.16)), c, 1.16);
+          vec2 gp = gl_FragCoord.xy + fract(uTime) * 917.; vec3 g = vec3(h12(gp), h12(gp + 31.7), h12(gp + 73.1)) - .5; c += (g * .5 + g.y * .8) * .017 * (1. - l * .55);                // sensor noise, a little coloured, strongest in the shadows
           gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
         }` })
     this.quad.frustumCulled = false; this.quadScene.add(this.quad)
@@ -133,9 +134,10 @@ export class Stage {
     const r = this.renderer, u = this.u
     u.uTime.value = time
     const f = 0.84 + 0.10 * Math.sin(time * 7.3) * Math.sin(time * 3.1 + 1) + 0.08 * Math.sin(time * 13.7 + 2) + 0.06 * Math.sin(time * 1.9)
-    u.uFireCol.value.set(1.3 * f, 0.46 * f * f, 0.12 * f * f)
+    u.uFireCol.value.set(1.15 * f, 0.50 * f * f, 0.17 * f * f)
     this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld()
     u.uPix.value = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.camera.zoom / this.size.y
+    const tall = THREE.MathUtils.smoothstep(1.25 - this.camera.aspect, 0, 0.6); this.bg.uniforms.uZoom.value = 1 - 0.28 * tall; this.bg.uniforms.uShift.value.set(0.085 * tall, -0.16 * tall)
     this.bg.uniforms.uInv.value.copy(this.camera.projectionMatrixInverse); this.bg.uniforms.uCamRot.value.setFromMatrix4(this.camera.matrixWorld)
     r.setRenderTarget(this.shadowRT); r.clear(); r.render(this.shadowScene, this.shadowCam)
     this.bg.uniforms.uFarOn.value = this.farActive ? 1 : 0

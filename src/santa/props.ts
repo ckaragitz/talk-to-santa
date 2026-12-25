@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { cloth } from './cloth.ts'
+import { cloth, type Stuff } from './cloth.ts'
 import type { Santa } from './santa.ts'
 
 export const DESK_Y = -51
@@ -9,6 +9,8 @@ type Side = 'Left' | 'Right'
 interface Prop { obj: THREE.Group; home: THREE.Matrix4; held: Side | 'both' | null; offset: THREE.Matrix4; from: THREE.Matrix4; back: number; stowed: boolean }
 
 const M = (x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))
+/** A flat band of ribbon bent along a curve, a little rolled at its edges. */
+const loop = (c: THREE.Curve<THREE.Vector3>, w: number) => { const n = 40, m = 6, P: number[] = [], I: number[] = []; for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), t = c.getTangentAt(i / n), pinch = 0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, Math.max(0, i / n))) ** 0.6; for (let k = 0; k <= m; k++) { const z = (k / m) * 2 - 1, q = -0.16 * z * z; P.push(p.x - t.y * q, p.y + t.x * q, z * w * pinch); if (i && k) { const b = i * (m + 1) + k; I.push(b, b - 1, b - m - 2, b, b - m - 2, b - m - 1) } } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); g.setIndex(I); g.computeVertexNormals(); return g }
 const lathe = (pts: number[][], seg = 48) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg)
 
 /** Santa's desk and everything on it. Props follow the hand that holds them and glide home when released. */
@@ -37,7 +39,7 @@ export class Props {
   steamUniform = { value: 0 }
 
   constructor(private santa: Santa) {
-    const { stage, tex } = santa, u = stage.u, paint = (color: string, rough = 0.5, tint?: THREE.Texture, normal?: THREE.Texture, scale = 1) => cloth('PAINT', u, { tint, normal }, { color, rough, scale })
+    const { stage, tex } = santa, u = stage.u, paint = (color: string, rough = 0.5, tint?: THREE.Texture, normal?: THREE.Texture, scale = 1, stuff?: Stuff) => cloth('PAINT', u, { tint, normal }, { color, rough, scale, stuff }), of = (stuff: Stuff, color: string, rough: number) => paint(color, rough, undefined, undefined, 1, stuff)
     const flat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, p = [0, 0, 0], r = [0, 0, 0], s: number | number[] = 1) => {
       const o = new THREE.Mesh(g, m); o.position.set(p[0], p[1], p[2]); o.rotation.set(r[0], r[1], r[2]); if (typeof s === 'number') o.scale.setScalar(s); else o.scale.set(s[0], s[1], s[2]); o.frustumCulled = false; parent.add(o); return o
@@ -54,14 +56,14 @@ export class Props {
       this.items[name] = { obj, home, held: null, offset: new THREE.Matrix4(), from: home.clone(), back: 1, stowed }; obj.visible = !stowed
       return inner
     }
-    const gold = cloth('GOLD', u), red = paint('#b3101c', 0.28), white = paint('#f4efe6', 0.35)
+    const gold = cloth('GOLD', u), red = of('GLAZE', '#a30f1a', 0.26), white = of('GLAZE', '#efe9de', 0.32)
 
     // ---- cocoa
     const mug = add('mug', M(-22, DESK_Y, 44, 0.15))
     mesh(lathe([[0, 0.1], [3.4, 0.1], [3.9, 0.5], [4.1, 2], [4.15, 8.6], [4.3, 9.2], [4.05, 9.4], [3.8, 9.1], [3.7, 7.9]]), red, mug)
     mesh(new THREE.TorusGeometry(2.4, 0.62, 14, 32, Math.PI * 1.25), red, mug, [4.4, 4.9, 0], [0, 0, -Math.PI * 0.62])
     mesh(new THREE.CircleGeometry(3.76, 40), paint('#4a2413', 0.3), mug, [0, 8.0, 0], [-Math.PI / 2, 0, 0])
-    const cream = paint('#fff6ea', 0.6)
+    const cream = of('BAKED', '#fff6ea', 0.8)
     for (const [x, z, s] of [[-1.3, 0.5, 1], [1.2, -0.9, 0.9], [0.8, 1.5, 0.85], [-0.6, -1.7, 0.95], [2.2, 0.8, 0.7]]) mesh(new THREE.CapsuleGeometry(0.72, 0.5, 6, 14), cream, mug, [x, 8.45, z], [0.9 * x, z, 0.8], s)
     for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; mesh(new THREE.OctahedronGeometry(0.62), white, mug, [Math.cos(a) * 4.12, 4.6 + (i % 2) * 1.2, Math.sin(a) * 4.12], [0, -a, 0], [0.3, 1, 1]) }
     this.steam = mesh(new THREE.PlaneGeometry(9, 17, 1, 1), new THREE.ShaderMaterial({
@@ -75,7 +77,7 @@ export class Props {
     // ---- cookies
     const plate = new THREE.Group(); plate.position.set(25, DESK_Y, 46); stage.scene.add(plate)
     mesh(lathe([[0, 0.3], [5.4, 0.3], [7.6, 1.1], [7.9, 1.25], [7.6, 0.9], [5.2, 0], [0, 0]]), white, plate)
-    const dough = paint('#b9722f', 0.8), chip = paint('#2a130a', 0.35)
+    const dough = of('BAKED', '#b87636', 0.85), chip = paint('#2a130a', 0.35)
     const cookieGeo = (bite: boolean) => { const s = new THREE.Shape(); for (let i = 0; i <= 60; i++) { const a = (i / 60) * Math.PI * 2; let r = 3.1 + 0.12 * Math.sin(a * 7) + 0.08 * Math.sin(a * 13); if (bite) { const d = Math.abs(Math.atan2(Math.sin(a + 1.57), Math.cos(a + 1.57))); if (d < 0.62) r -= 1.5 * Math.cos((d / 0.62) * 1.57) + 0.18 * Math.sin(a * 22) } i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r) } return new THREE.ExtrudeGeometry(s, { depth: 0.55, bevelEnabled: true, bevelSize: 0.22, bevelThickness: 0.22, bevelSegments: 3, curveSegments: 40 }) }
     const cookie = (parent: THREE.Object3D, bite = false) => { const g = new THREE.Group(); parent.add(g); mesh(cookieGeo(bite), dough, g, [0, 0, -0.3]); for (const [x, y] of [[-1.6, 0.3], [0.4, -1.5], [1.7, 0.1], [-0.3, 0.5], [-1.1, -1.4], [1.2, -1.2], [0.7, 1.0]]) mesh(new THREE.SphereGeometry(0.42, 12, 10), chip, g, [x, y, 0.48], [0, 0, 0], [1, 1, 0.6]); return g }
     for (const [x, y, z, r] of [[-2.2, 1.0, 1.2, 0.3], [2.4, 1.0, -0.8, 2], [-0.2, 1.75, -2.3, 1.1]]) { const c = cookie(plate); c.position.set(x, y, z); c.rotation.set(-Math.PI / 2 + 0.12, 0, r) }
@@ -83,21 +85,21 @@ export class Props {
 
     // ---- the present he is wrapping
     const gift = add('gift', M(0, DESK_Y, 47, 0)); const paper = canvas(256, 256, (c) => { c.fillStyle = '#0f6a37'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#f7f1df'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) star(c, 32 + x * 64 + (y % 2) * 32, 32 + y * 64, 13) }); paper.wrapS = paper.wrapT = THREE.RepeatWrapping
-    mesh(round(14, 9.5, 10), paint('#ffffff', 0.32, paper, undefined, 1.4), gift, [0, 4.75, 0])
-    this.ribbon = new THREE.Group(); gift.add(this.ribbon); const satin = paint('#c4111f', 0.22)
+    mesh(round(14, 9.5, 10), paint('#ffffff', 0.38, paper, undefined, 1.4, 'PAPER'), gift, [0, 4.75, 0])
+    this.ribbon = new THREE.Group(); gift.add(this.ribbon); const satin = of('SATIN', '#b30f1c', 0.34)
     mesh(round(1.7, 9.75, 10.25), satin, this.ribbon, [0, 4.75, 0])
     this.strips = [-1, 1].map(() => { const g = new THREE.BufferGeometry(), n = 24; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((n + 1) * 6), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((n + 1) * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((n + 1) * 4), 2)); const I: number[] = []; for (let i = 0; i < n; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(I); return g })
     this.strips.forEach((g) => mesh(g, satin, gift)); this.tailGeo = this.strips.map((g) => g.clone()); this.tails = this.tailGeo.map((g) => { const m = mesh(g, satin, stage.scene); m.visible = false; return m })
     this.bow = new THREE.Group(); this.bow.position.set(0, 9.7, 0); gift.add(this.bow)
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.3, c = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(1.5, 1.9, 0.2), new THREE.Vector3(3.2, 1.8, 0), new THREE.Vector3(3.0, 0.5, -0.2), new THREE.Vector3(0.2, 0.2, 0)]); const g = new THREE.TubeGeometry(c, 28, 0.62, 8); g.scale(1, 1, 1.5); mesh(g, satin, this.bow, [0, 0, 0], [0, a, 0]) }
-    mesh(new THREE.SphereGeometry(0.95, 16, 12), satin, this.bow, [0, 0.7, 0])
+    for (let i = 0; i < 8; i++) { const low = i < 5, a = (i / (low ? 5 : 3)) * 6.283 + (low ? 0.3 : 0.9), k = low ? 1 : 0.72, c = new THREE.CatmullRomCurve3([[0, 0.15, 0], [1.6, 1.55, 0], [3.3, 2.0, 0], [4.1, 1.15, 0], [3.2, 0.3, 0], [1.4, 0.35, 0], [0, 0.1, 0]].map(([x, y]) => new THREE.Vector3(x * k, y * k + (low ? 0 : 0.8), 0))); mesh(loop(c, 0.95 * k), satin, this.bow, [0, 0, 0], [0, a, 0]) }
+    mesh(new THREE.SphereGeometry(0.8, 16, 12), satin, this.bow, [0, 1.3, 0], [0, 0, 0], [1.1, 0.7, 1.1])
 
     // ---- sleigh bells on a red strap, held at the top
     const bells = add('bells', M(26, -61, 28, 0, 0, Math.PI / 2), true); mesh(round(2.6, 21, 0.5), red, bells, [0, -7, 0])
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const y = -5.2 - i * 3.6 - (s > 0 ? 1.4 : 0); mesh(new THREE.SphereGeometry(1.75, 26, 20), gold, bells, [s * 1.7, y, 0.9]); mesh(new THREE.BoxGeometry(0.3, 2.0, 3.3), chip, bells, [s * 1.7, y - 0.45, 1.15]) }
 
     // ---- teddy
-    const teddy = add('teddy', M(32, DESK_Y, 36.5, -0.3), false, 1.35), plush = cloth('PAINT', u, { normal: tex.wool }, { color: '#a5672f', rough: 0.95, scale: 1.6 }), pale = cloth('PAINT', u, { normal: tex.wool }, { color: '#dcb27c', rough: 0.95, scale: 1.4 }), S = new THREE.SphereGeometry(1, 28, 22)
+    const teddy = add('teddy', M(32, DESK_Y, 36.5, -0.3), false, 1.35), plush = of('PLUSH', '#9a6233', 0.95), pale = of('PLUSH', '#d2ab78', 0.95), S = new THREE.SphereGeometry(1, 28, 22)
     mesh(S, plush, teddy, [0, 4.4, 0], [0, 0, 0], [4, 4.5, 3.6]); mesh(S, pale, teddy, [0, 4.2, 1.35], [0, 0, 0], [2.7, 3.2, 2.6]); mesh(S, plush, teddy, [0, 10.8, 0.2], [0, 0, 0], [3.5, 3.2, 3.1]); mesh(S, pale, teddy, [0, 10.1, 2.7], [0, 0, 0], [1.5, 1.2, 1.2])
     for (const s of [-1, 1]) { mesh(S, plush, teddy, [s * 2.7, 13.3, 0], [0, 0, 0], [1.3, 1.3, 0.8]); mesh(S, pale, teddy, [s * 2.7, 13.2, 0.5], [0, 0, 0], [0.8, 0.8, 0.5]); mesh(S, chip, teddy, [s * 1.2, 11.5, 2.85], [0, 0, 0], 0.38); mesh(S, plush, teddy, [s * 2.7, 1.4, 3.4], [0.2, s * 0.3, 0], [1.6, 1.5, 3]); mesh(S, pale, teddy, [s * 3.1, 1.5, 6.0], [0, 0, 0], [1.1, 1.1, 0.5]) }
     mesh(S, chip, teddy, [0, 10.6, 3.75], [0, 0, 0], [0.6, 0.42, 0.4]); mesh(S, plush, teddy, [-3.8, 5.6, 1.2], [0.5, 0, -0.7], [1.3, 3, 1.3])
@@ -107,7 +109,8 @@ export class Props {
     // ---- the Nice List
     const list = add('list', M(25, -61, 30, 0, Math.PI / 2), true, 0.86); this.listTex = canvas(768, 1152, () => {})
     const sheet = new THREE.PlaneGeometry(23, 32, 20, 32); sheet.translate(0, -16.2, 0.95); const sp = sheet.getAttribute('position'); for (let i = 0; i < sp.count; i++) sp.setZ(i, sp.getZ(i) + 0.45 * Math.cos(sp.getX(i) * 0.13) - 0.45)
-    sheet.computeVertexNormals(); this.sheet = mesh(sheet, paint('#ffffff', 0.85, this.listTex), list); const wood = paint('#6e3c1c', 0.35), parch = paint('#ead9b0', 0.85)
+    sheet.computeVertexNormals(); this.sheet = mesh(sheet, paint('#ffffff', 0.85, this.listTex), list); { const o = this.sheet.material as THREE.Material; o.polygonOffset = true; o.polygonOffsetFactor = 0; o.polygonOffsetUnits = -30000 }          // the fur of his cuff, behind the paper, must not poke through it
+    const wood = paint('#6e3c1c', 0.35), parch = paint('#ead9b0', 0.85)
     const rod = (g: THREE.Object3D) => { mesh(new THREE.CylinderGeometry(1.05, 1.05, 24, 20), parch, g, [0, 0, 0], [0, 0, Math.PI / 2]); for (const s of [-1, 1]) { mesh(new THREE.CylinderGeometry(0.7, 0.7, 3, 16), wood, g, [s * 13, 0, 0], [0, 0, Math.PI / 2]); mesh(S, gold, g, [s * 15, 0, 0], [0, 0, 0], 1.05) } }
     rod(list); this.roller = new THREE.Group(); list.add(this.roller); rod(this.roller); this.unroll(0)
     // ---- quill in its inkwell; the origin is the nib

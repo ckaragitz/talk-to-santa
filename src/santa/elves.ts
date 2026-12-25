@@ -1,59 +1,72 @@
 import * as THREE from 'three'
-import { cloth } from './cloth.ts'
+import { cloth, fluff, type Stuff } from './cloth.ts'
+import { LIGHTS, NOISE } from './glsl.ts'
+import { headMaterial } from './head.ts'
 import type { Santa } from './santa.ts'
 
 const FLOOR = -74
 const ease = (x: number) => x * x * (3 - 2 * x)
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
-/** A small workshop elf on a proper joint chain: hips, spine, neck, two-segment arms and legs, and a floppy hat. */
+/** One elf's looks. `kind` picks the face and haircut in elf.bin. */
+interface Looks { kind: 0 | 1 | 2; suit: string; trim: string; hair: string; tone: string; iris: string; freckles: number; gift: string }
+const HEAD = 0.74, rgb = (c: string) => { const q = new THREE.Color(c); return new THREE.Vector3(q.r, q.g, q.b) }
+const flatTex = (r: number, g: number, b: number) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t }
+
+/** A small workshop elf on a proper joint chain: hips, spine, neck, two-segment arms and legs, a scanned face and a floppy hat. */
 class Elf {
   readonly root = new THREE.Group()
   private j: Record<string, THREE.Group> = {}
   private load = new THREE.Group()
-  private lids: THREE.Mesh[] = []
-  private smile!: THREE.Mesh; private mouth!: THREE.Mesh
+  private open = { value: 0 }; private blink = { value: 0 }
   private hat: THREE.Group[] = []
-  constructor(santa: Santa, suit: string, trim: string, hairCol: string, giftCol: string) {
-    const u = santa.stage.u, P = (c: string, r = 0.6) => cloth('PAINT', u, {}, { color: c, rough: r }), W = (c: string) => cloth('PAINT', u, { normal: santa.tex.wool }, { color: c, rough: 0.9, scale: 2 })
-    const S = new THREE.SphereGeometry(1, 28, 22), skin = P('#f3bd9b', 0.62), felt = W(suit), tr = W(trim), white = W('#fbf7f0'), gold = cloth('GOLD', u), hair = P(hairCol, 0.7)
+  constructor(santa: Santa, o: Looks) {
+    const u = santa.stage.u, of = (stuff: Stuff, color: string, rough = 0.6, scale = 1) => cloth('PAINT', u, {}, { color, rough, stuff, scale })
+    const S = new THREE.SphereGeometry(1, 28, 22), felt = of('FELTED', o.suit, 0.92), tr = of('FELTED', o.trim, 0.92), wool = of('FLEECE', '#f2ede2', 0.95, 2.6), knit = of('KNIT', '#efe8da', 0.95), gold = cloth('GOLD', u), hide = cloth('PAINT', u, { normal: santa.tex.leather }, { color: '#3b2114', rough: 0.45 })
     const joint = (n: string, parent: THREE.Object3D, x: number, y: number, z: number) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); this.j[n] = g; return g }
-    const m = (g: THREE.BufferGeometry, mat: THREE.Material, p: THREE.Object3D, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz); o.frustumCulled = false; p.add(o); return o }
-    const limb = (r0: number, r1: number, l: number) => { const c: THREE.Vector2[] = []; for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 0.5; c.push(new THREE.Vector2(Math.sin(a) * r0, Math.cos(a) * r0)) } for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 0.5; c.push(new THREE.Vector2(Math.cos(a) * r1, -l - Math.sin(a) * r1)) } return new THREE.LatheGeometry(c, 20) }
+    const m = (g: THREE.BufferGeometry, mat: THREE.Material, p: THREE.Object3D, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) => { const q = new THREE.Mesh(g, mat); q.position.set(x, y, z); q.scale.set(sx, sy, sz); q.rotation.set(rx, ry, rz); q.frustumCulled = false; p.add(q); return q }
+    const limb = (r0: number, r1: number, l: number) => { const c: THREE.Vector2[] = []; for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 0.5; c.push(new THREE.Vector2(Math.sin(a) * r0, Math.cos(a) * r0)) } for (let i = 1; i < 10; i++) { const k = i / 10; c.push(new THREE.Vector2(r0 + (r1 - r0) * k + 0.16 * Math.sin(k * 17), -l * k)) } for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 0.5; c.push(new THREE.Vector2(Math.cos(a) * r1, -l - Math.sin(a) * r1)) } return new THREE.LatheGeometry(c, 24) }
     const hips = joint('hips', this.root, 0, 24, 0), chest = joint('chest', hips, 0, 4, 0), neck = joint('neck', chest, 0, 13.2, 0)
-    m(new THREE.LatheGeometry([[0, -7], [9.6, -7.4], [9.9, -6.6], [8.6, -2], [8.0, 3], [7.0, 8.5], [5.2, 12.6], [2.6, 14], [0, 14.2]].map(([x, y]) => new THREE.Vector2(x, y)), 36), felt, chest, 0, 0, 0, 1, 1, 0.84)
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; m(new THREE.ConeGeometry(2.4, 4.6, 4), tr, chest, Math.sin(a) * 5.6, 11.4, Math.cos(a) * 5.0, 1, 1, 0.4, Math.PI + 0.35 * Math.cos(a), a, 0) }
-    m(new THREE.TorusGeometry(8.45, 0.85, 10, 40), P('#3a2013', 0.4), chest, 0, 0, 0, 1, 0.84, 1.5, Math.PI / 2); m(new THREE.TorusGeometry(1.3, 0.35, 8, 20), gold, chest, 0, 0, 7.6); m(S, gold, chest, 0, 4.6, 6.7, 0.75); m(S, gold, chest, 0, 8.0, 6.1, 0.75)
-    // head: soft and doll-like. Big shiny dark eyes, button nose, rosy cheeks and a proper smile.
-    const H = new THREE.Group(); H.position.y = 9.2; neck.add(H); const night = P('#1a0f0a', 0.04), pink = P('#f2a08c', 0.7), lip = P('#8c2f2c', 0.45), glint = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-    { const g = new THREE.SphereGeometry(1, 48, 36), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + 0.07 * Math.exp(-(((y + 0.38) / 0.36) ** 2)); p.setXYZ(i, p.getX(i) * 8.8 * k, y * (y > 0 ? 8.1 : 7.7), p.getZ(i) * 8.0 * k) } g.computeVertexNormals(); m(g, skin, H) }
-    m(S, skin, H, 0, -1.7, 8.35, 0.95, 0.8, 0.8)
+    // a felt tunic: fitted shoulders, a little tummy, and a skirt that falls in soft pleats
+    { const g = new THREE.LatheGeometry(new THREE.SplineCurve([[9.7, -7.6], [9.5, -6.2], [8.6, -3], [7.5, -0.4], [7.7, 2.5], [7.7, 6], [7.0, 9], [5.6, 11.6], [3.4, 13.4], [2.4, 14.2]].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(40), 72), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getX(i), p.getZ(i)), k = 1 + 0.075 * clamp(-(y + 0.6) / 6) * Math.sin(a * 11 + Math.sin(a * 3)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k) } g.computeVertexNormals(); m(g, felt, chest, 0, 0, 0, 1, 1, 0.82) }
+    // collar with pointed leaves lying on his shoulders
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283, sh = new THREE.Shape([[-1.9, 0], [1.9, 0], [1.5, -2.2], [0, -4.6], [-1.5, -2.2]].map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ExtrudeGeometry(sh, { depth: 0.18, bevelEnabled: true, bevelSize: 0.16, bevelThickness: 0.14, bevelSegments: 2 }); const h = new THREE.Group(); h.rotation.y = a; chest.add(h); m(g, tr, h, 0, 13.0, 3.0 + 0.5 * Math.abs(Math.sin(a)), 1, 1, 1, -0.92); m(S, gold, h, 0, 9.6, 6.1 + 0.4 * Math.abs(Math.sin(a)), 0.34) }
+    m(new THREE.TorusGeometry(7.65, 0.8, 10, 48), hide, chest, 0, -0.3, 0, 1, 0.82, 1.3, Math.PI / 2); m(new THREE.TorusGeometry(1.25, 0.28, 8, 4), gold, chest, 0, -0.3, 6.75, 1, 1, 1, 0, 0, Math.PI / 4); for (const y of [3.2, 6.6]) m(S, hide, chest, 0, y, 6.4 - (y > 5 ? 0.35 : 0), 0.6, 0.6, 0.32)
+    this.face(santa, neck, o)
+    // hat: a fleece brim, then soft felt that flops over
+    const H = new THREE.Group(); H.position.set(0, 6.2, 0.4); H.scale.setScalar(HEAD / 0.74); neck.add(H)
+    fluff(m(new THREE.TorusGeometry(6.1, 1.2, 14, 56), wool, H, 0, 5.8, -0.5, 1, 1.16, 1.15, Math.PI / 2 - 0.24), 0.75, 6)
+    let hp: THREE.Object3D = H; const R = [6.7, 6.3, 4.3, 2.4, 0.7]; [6.2, 5.6, 5.4, 5].forEach((l, i) => {
+      const g = new THREE.Group(); g.position.set(0, i ? [6.2, 5.6, 5.4][i - 1] : 5.5, i ? 0 : -0.5); hp.add(g); this.hat.push(g); const c: THREE.Vector2[] = []; for (let k = 0; k <= 7; k++) c.push(new THREE.Vector2(R[i] + (R[i + 1] - R[i]) * (k / 7) + 0.12 * Math.sin(k * 2.1 + i), l * (k / 7))); for (let k = 1; k <= 6; k++) { const a = (k / 6) * 1.57; c.push(new THREE.Vector2(Math.cos(a) * R[i + 1], l + Math.sin(a) * R[i + 1] * 0.8)) }
+      m(new THREE.LatheGeometry(c, 36), felt, g, 0, 0, 0, 1, 1, i ? 1 : 1.16); hp = g }); fluff(m(S, wool, hp, 0, 5.8, 0, 1.45), 0.8, 6)
     for (const s of [-1, 1]) {
-      const cheek = m(S, pink, H, s * 5.5, -3.0, 6.0, 1.9, 1.45, 0.75, 0, s * 0.74, 0); cheek.renderOrder = 1
-      const e = new THREE.Group(); e.position.set(s * 3.35, 0.35, 7.0); e.rotation.y = s * 0.36; H.add(e); m(S, night, e, 0, 0, 0, 1.42, 1.92, 0.75); m(S, glint, e, -0.38, 0.72, 0.62, 0.44, 0.52, 0.2); m(S, glint, e, 0.45, -0.7, 0.62, 0.2, 0.22, 0.12)
-      // a happy closed eye for blinks: a skin lid that drops with a little lash curve
-      this.lids.push(m(S, skin, e, 0, 0.05, 0.1, 1.7, 0.01, 0.95)); m(new THREE.TorusGeometry(1.45, 0.13, 8, 20, Math.PI * 0.62), night, e, 0, 0.55, 0.32, 1, 1, 1, 0, 0, Math.PI * 0.19)
-      m(new THREE.CapsuleGeometry(0.3, 1.5, 6, 12), hair, H, s * 3.4, 3.6, 7.0, 1, 1, 0.7, -0.3, 0, Math.PI / 2 + s * -0.24)
-      const ear = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(s * 2.6, 0.7, -0.5), new THREE.Vector3(s * 4.9, 2.5, -1.2)]), g = new THREE.TubeGeometry(ear, 24, 1, 14), p = g.getAttribute('position'), c = new THREE.Vector3(); for (let i = 0; i <= 24; i++) { ear.getPointAt(i / 24, c); const r = 2.35 * Math.pow(1 - (i / 24) ** 2.2, 0.6) + 0.12; for (let k = 0; k <= 14; k++) { const q = i * 15 + k; p.setXYZ(q, c.x + (p.getX(q) - c.x) * r, c.y + (p.getY(q) - c.y) * r, c.z + (p.getZ(q) - c.z) * r * 0.45) } } g.computeVertexNormals(); m(g, skin, H, s * 7.7, -1.2, 0); m(S, pink, H, s * 9.6, -0.6, 0.45, 1.5, 0.95, 0.35, 0, 0, s * 0.45)
-      for (let i = 0; i < 5; i++) m(S, hair, H, s * (7.2 - i * 0.15), 3.2 - i * 1.5, 3.6 - i * 1.9, 1.9, 2.1, 1.9)
+      const k = s < 0 ? 'R' : 'L', a = joint('arm' + k, chest, s * 5.6, 10.9, 0); m(limb(2.45, 2.0, 8), felt, a); const f = joint('fore' + k, a, 0, -8, 0); m(limb(2.05, 1.8, 7), felt, f); fluff(m(new THREE.TorusGeometry(1.75, 0.6, 10, 26), wool, f, 0, -7, 0, 1, 1, 1, Math.PI / 2), 0.5, 5)
+      // knitted mittens
+      const mit = new THREE.CapsuleGeometry(1, 1.5, 10, 22), mp = mit.getAttribute('position'); for (let i = 0; i < mp.count; i++) { const y = mp.getY(i); mp.setX(i, mp.getX(i) * (1.55 + 0.18 * y)); mp.setZ(i, mp.getZ(i) * 0.95) } mit.computeVertexNormals(); m(mit, knit, f, 0, -9.5, 0.2, 1); m(new THREE.CapsuleGeometry(0.58, 1.2, 8, 14), knit, f, -s * 1.65, -9.0, 0.7, 1, 1, 1, 0, 0, -s * 0.62)
+      const l = joint('leg' + k, hips, s * 3.1, 0, 0); m(limb(2.7, 2.0, 10), tr, l); const c = joint('calf' + k, l, 0, -10, 0); for (let i = 0; i < 5; i++) m(new THREE.CylinderGeometry(2.0 - i * 0.07, 1.93 - i * 0.07, 2.05, 20), i % 2 ? tr : knit, c, 0, -1 - i * 2, 0)
+      const ft = joint('foot' + k, c, 0, -11, 0); m(S, hide, ft, 0, -1.2, 2.0, 2.3, 1.9, 4.3); fluff(m(new THREE.TorusGeometry(1.9, 0.6, 10, 24), wool, ft, 0, 0.9, 0, 1, 1, 1, Math.PI / 2), 0.5, 4); m(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -1.3, 5.3], [0, -0.7, 7.4], [0, 0.9, 8.0], [0, 1.7, 7.1]].map((q) => new THREE.Vector3(...(q as [number, number, number])))), 18, 0.62, 8), hide, ft); m(S, gold, ft, 0, 1.9, 6.9, 0.7)
     }
-    for (let i = -2; i <= 2; i++) m(S, hair, H, i * 1.9 + 0.6, 4.6 - Math.abs(i) * 0.25, 6.6 - Math.abs(i) * 0.5, 1.5, 1.7, 1.2, 0, 0, i * 0.3 + 0.35)
-    this.mouth = m(S, P('#6b1a1e', 0.5), H, 0, -4.15, 6.95, 1.35, 1, 0.75); this.mouth.visible = false
-    this.smile = m(new THREE.TorusGeometry(2.35, 0.2, 8, 28, Math.PI * 0.72), lip, H, 0, -2.5, 7.75, 1, 0.85, 1, 0.42, 0, Math.PI * 1.14)
-    m(new THREE.TorusGeometry(8.0, 1.6, 14, 44), white, H, 0, 5.1, -0.5, 1, 0.97, 1, Math.PI / 2 - 0.14)
-    let hp: THREE.Object3D = H; [[7.8, 6.3, 6.5], [6.3, 4.3, 6.5], [4.3, 2.3, 6], [2.3, 0.6, 5.5]].forEach(([a, b, l], i) => { const g = new THREE.Group(); g.position.set(0, i ? [6.5, 6.5, 6][i - 1] : 5.4, i ? 0 : -0.5); hp.add(g); this.hat.push(g); m(new THREE.CylinderGeometry(b, a, l, 26, 1), felt, g, 0, l / 2); m(S, felt, g, 0, l, 0, b); hp = g }); m(S, white, hp, 0, 6.2, 0, 1.9)
-    for (const s of [-1, 1]) {
-      const k = s < 0 ? 'R' : 'L', a = joint('arm' + k, chest, s * 6.1, 10.8, 0); m(limb(2.7, 2.2, 8), felt, a); const f = joint('fore' + k, a, 0, -8, 0); m(limb(2.2, 2.0, 7), felt, f); m(new THREE.TorusGeometry(1.8, 0.75, 8, 20), tr, f, 0, -7, 0, 1, 1, 1, Math.PI / 2); m(S, white, f, 0, -9.4, 0.2, 2.0, 2.4, 1.7); m(S, white, f, -s * 1.3, -8.6, 0.8, 0.7, 1.3, 0.7, 0, 0, -s * 0.5)
-      const l = joint('leg' + k, hips, s * 3.4, 0, 0); m(limb(2.9, 2.2, 10), tr, l); const c = joint('calf' + k, l, 0, -10, 0); for (let i = 0; i < 5; i++) m(new THREE.CylinderGeometry(2.2 - i * 0.07, 2.13 - i * 0.07, 2.05, 18), i % 2 ? tr : white, c, 0, -1 - i * 2, 0)
-      const ft = joint('foot' + k, c, 0, -11, 0); m(S, felt, ft, 0, -1.2, 2.2, 2.5, 2.0, 4.6); const curl = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -1.2, 5.6], [0, -0.4, 8.2], [0, 1.8, 8.9], [0, 2.8, 7.5]].map((q) => new THREE.Vector3(...(q as [number, number, number])))), 18, 0.75, 8); m(curl, felt, ft); m(S, gold, ft, 0, 3.0, 7.2, 0.85)
-    }
-    this.load.position.set(0, 6, 11); chest.add(this.load); const box = P(giftCol, 0.3), rib = P('#f3e3b0', 0.25); m(new THREE.BoxGeometry(15, 9, 10), box, this.load); m(new THREE.BoxGeometry(2, 9.2, 10.2), rib, this.load); m(new THREE.BoxGeometry(15.2, 9.2, 2), rib, this.load); m(new THREE.BoxGeometry(10, 7, 8), P('#b3101c', 0.3), this.load, 1, 8, 0, 1, 1, 1, 0, 0.3); m(new THREE.BoxGeometry(1.6, 7.2, 8.2), rib, this.load, 1, 8, 0, 1, 1, 1, 0, 0.3); for (const s of [-1, 1]) m(new THREE.TorusGeometry(1.5, 0.5, 8, 20), rib, this.load, 1 + s * 1.4, 12.4, 0, 1, 1, 1, 0, 0.3, s * 0.5)
+    this.load.position.set(0, 6, 11); chest.add(this.load); const box = of('PAPER', o.gift, 0.4), rib = of('SATIN', '#e6cf8e', 0.35); m(new THREE.BoxGeometry(15, 9, 10), box, this.load); m(new THREE.BoxGeometry(2, 9.2, 10.2), rib, this.load); m(new THREE.BoxGeometry(15.2, 9.2, 2), rib, this.load); m(new THREE.BoxGeometry(10, 7, 8), of('PAPER', '#a5121c', 0.4), this.load, 1, 8, 0, 1, 1, 1, 0, 0.3); m(new THREE.BoxGeometry(1.6, 7.2, 8.2), rib, this.load, 1, 8, 0, 1, 1, 1, 0, 0.3); for (const s of [-1, 1]) m(new THREE.TorusGeometry(1.5, 0.45, 8, 20), rib, this.load, 1 + s * 1.4, 12.2, 0, 1, 1, 0.6, 0, 0.3, s * 0.5)
     this.root.visible = false
+  }
+
+  /** The head: a scanned human face with an elf's ears, sharing Santa's skin and eye shaders, and a few hundred ribbons of hair. */
+  private face(santa: Santa, neck: THREE.Object3D, o: Looks) {
+    const A = santa.folk, u = santa.stage.u, i = o.kind, meta = A.meta as unknown as { groups: [string, number, number][]; folk: { eyes: { c: number[]; axis: number[] }[] }[] }, who = meta.folk[i], g = new THREE.BufferGeometry(), v = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2])
+    const metres = (n: string, k: number) => { const a = A.get<Int16Array>(n), f = new Float32Array(a.length); for (let q = 0; q < a.length; q++) f[q] = a[q] / k; return new THREE.BufferAttribute(f, 3) }
+    g.setAttribute('position', metres('pos' + i, 1500)); g.setAttribute('normal', new THREE.BufferAttribute(A.get<Int8Array>('nrm' + i), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(A.get<Uint16Array>('uv'), 2, true))
+    g.setAttribute('aOpen', new THREE.BufferAttribute(A.get<Int16Array>('open' + i), 3, true)); g.setAttribute('aBlink', new THREE.BufferAttribute(A.get<Int16Array>('blink' + i), 3, true)); g.setIndex(new THREE.BufferAttribute(A.get<Uint16Array>('index'), 1)); meta.groups.forEach(([, a, c], k) => g.addGroup(a, c, k))
+    const hair = { value: rgb(o.hair) }, own = { ...u, uAlbedo: { value: santa.tex.elfSkin }, uOrm: { value: santa.tex.elfMask }, uNormal: { value: flatTex(128, 128, 255) }, uWrinkle: { value: flatTex(128, 128, 0) }, uDetail: { value: santa.tex.detail }, uSmile: { value: 0 }, uBrow: { value: 0 }, uFlush: { value: 0 }, uMouth: this.open, uPupil: { value: 0.5 }, uOpen: this.open, uBlink: this.blink,
+      uEyeC: { value: who.eyes.map((e) => v(e.c)) }, uEyeAx: { value: who.eyes.map((e) => v(e.axis)) }, uEyeM: { value: [new THREE.Matrix3(), new THREE.Matrix3()] }, uTone: { value: v(o.tone.split(' ').map(Number)) }, uHair: hair, uIris: { value: rgb(o.iris) }, uFreckle: { value: o.freckles } }
+    const H = new THREE.Group(); H.scale.setScalar(HEAD); H.position.set(0, 6.2, 0.4); neck.add(H)
+    const f = new THREE.Mesh(g, meta.groups.map(([n]) => headMaterial(n, own, true))); f.frustumCulled = false; H.add(f)
+    const h = new THREE.BufferGeometry(); h.setAttribute('position', metres('h.pos' + i, 900)); h.setAttribute('aTan', new THREE.BufferAttribute(A.get<Int8Array>('h.tan' + i), 3, true)); h.setAttribute('normal', new THREE.BufferAttribute(A.get<Int8Array>('h.nrm' + i), 3, true)); h.setAttribute('aLock', new THREE.BufferAttribute(A.get<Uint8Array>('h.uv' + i), 3, true)); h.setIndex(new THREE.BufferAttribute(A.get<Uint16Array>('h.index' + i), 1))
+    const hm = new THREE.Mesh(h, new THREE.ShaderMaterial({ name: 'elf-hair', uniforms: { ...u, uHair: hair }, side: THREE.DoubleSide, vertexShader: HAIR_VERT, fragmentShader: LIGHTS + NOISE + HAIR_FRAG })); hm.frustumCulled = false; H.add(hm)
   }
 
   /** run: stride phase 0..n, amt 0..1 running, wave 0..1, carry, look: head yaw */
   pose(o: { run: number; amt: number; wave: number; carry: boolean; look: number; t: number; hop?: number; nod?: number; /** mouth open, 0..1 */ sing?: number }) {
-    this.mouth.visible = (o.sing ?? 0) > 0; this.smile.visible = !this.mouth.visible; this.mouth.scale.set(1.45 - 0.35 * (o.sing ?? 0), 0.35 + 1.25 * (o.sing ?? 0), 0.75)
+    this.open.value = o.sing ?? 0
     const { j } = this, p = o.run * Math.PI * 2, a = o.amt, s = Math.sin
     this.load.visible = o.carry
     j.hips.position.y = 24 + a * 1.7 * Math.abs(s(p)) - (1 - a) * 0.2 + (o.hop ?? 0) * 6; j.hips.rotation.set(a * 0.16, a * 0.18 * s(p), a * 0.05 * s(p * 1)); j.chest.rotation.set((o.carry ? -0.16 : 0.03) + 0.015 * s(o.t * 2.2), -a * 0.34 * s(p), 0.04 * (1 - a) * s(o.t * 1.6))
@@ -63,10 +76,25 @@ class Elf {
     }
     if (o.wave > 0 && !o.carry) { const w = ease(clamp(o.wave)); j.armL.rotation.set(j.armL.rotation.x * (1 - w), 0, j.armL.rotation.z * (1 - w) + 2.45 * w); j.foreL.rotation.set(-0.35 * (1 - w), 0, (0.35 + 0.5 * s(o.t * 11)) * w) }
     j.neck.rotation.set(-a * 0.14 + (o.nod ?? 0), o.look + a * 0.16 * s(p), 0.10 * (1 - a) * s(o.t * 2.1) + 0.14 * o.wave)
-    const b = (o.t * 0.31 + this.root.id * 0.37) % 1, bl = b < 0.035 ? Math.sin((b / 0.035) * Math.PI) : 0; for (const l of this.lids) l.scale.y = 0.01 + 2.05 * bl
+    const b = (o.t * 0.31 + this.root.id * 0.37) % 1, bl = b < 0.035 ? Math.sin((b / 0.035) * Math.PI) : 0; this.blink.value = bl
     this.hat.forEach((h, i) => h.rotation.set(-(0.1 + a * 0.24) + a * 0.10 * s(p * 2 - i * 0.7), 0, i ? 0.34 + 0.07 * s(o.t * 2.4 - i * 0.8) + a * 0.12 * s(p - i * 0.8) : 0.05))
   }
 }
+
+const HAIR_VERT = /* glsl */ `
+attribute vec3 aTan, aLock; varying vec3 vP, vT, vN, vL;
+void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vT = normalize(mat3(modelMatrix) * aTan); vN = normalize(mat3(modelMatrix) * normal); vL = aLock; gl_Position = projectionMatrix * viewMatrix * w; }`
+const HAIR_FRAG = /* glsl */ `
+varying vec3 vP, vT, vN, vL; uniform vec3 uHair;
+void main() {
+  float e = abs(vL.x * 2. - 1.), s = vn(vec2(vL.x * 9. + vL.z * 90., vL.y * 1.6)), f = vn(vec2(vL.x * 30. + vL.z * 50., vL.y * 3.));
+  if (s < smoothstep(.62, 1.05, e) * .62 + smoothstep(.82, 1., vL.y) * .40) discard;                                   // ragged, hair-thin edges
+  vec3 T = normalize(vT + .16 * (f - .5) * cross(vT, vN)), N = normalize(vN), V = normalize(cameraPosition - vP), alb = uHair * (.62 + .55 * f) * (.80 + .4 * vL.z); float ao = mix(.30, 1., smoothstep(0., .4, vL.y)) * (1. - .35 * e);
+  vec3 c = alb * irradiance(N) * ao * 1.2;
+  #define HL(L, C, k) { float d = dot(T, L), wr = clamp((dot(N, L) + .4) / 1.4, 0., 1.); vec3 h = normalize(L + V); float a = dot(normalize(T + N * .12), h), b = dot(normalize(T - N * .18), h); c += C * k * wr * (alb * (.35 + .65 * sqrt(max(1. - d * d, 0.))) + .10 * pow(max(1. - a * a, 0.), 70.) + (uHair + .05) * .35 * pow(max(1. - b * b, 0.), 18.)); }
+  HL(uKeyDir, uKeyCol, ao) HL(uFillDir, uFillCol, ao) HL(uFireDir, uFireCol, ao * .7) HL(uLampDir, uLampCol, ao * .7)
+  gl_FragColor = vec4(c, 1.);
+}`
 
 type Bit = { elf: Elf; t: number; dur: number; step: (t: number, e: Elf) => void }
 
@@ -77,7 +105,11 @@ export class Elves {
   private turn = 0
   onJingle?: () => void
   constructor(private santa: Santa) {
-    this.cast = [new Elf(santa, '#1c6b34', '#c2182b', '#8a4a1f', '#2f5fae'), new Elf(santa, '#a5182a', '#1f7a3e', '#d9a441', '#1d7a45'), new Elf(santa, '#2a7a6a', '#f0e6d2', '#5a2c18', '#7a3fa0')]
+    this.cast = ([
+      { kind: 0, suit: '#17492a', trim: '#8c1420', hair: '#8a5424', tone: '1 .98 .97', iris: '#2f5b3c', freckles: 0.9, gift: '#2b559c' },
+      { kind: 1, suit: '#7c1420', trim: '#174d2a', hair: '#2a160c', tone: '.52 .41 .34', iris: '#3a2010', freckles: 0, gift: '#1b6b3d' },
+      { kind: 2, suit: '#1d5349', trim: '#d9c9a6', hair: '#5b3216', tone: '.93 .88 .82', iris: '#3f5f78', freckles: 0.35, gift: '#6a3890' },
+    ] as Looks[]).map((o) => new Elf(santa, o))
     for (const e of this.cast) santa.stage.farScene.add(e.root)
   }
   get busy() { return this.bits.length > 0 }

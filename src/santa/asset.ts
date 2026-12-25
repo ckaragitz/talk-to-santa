@@ -34,11 +34,13 @@ export function unpack(bin: Uint8Array, [type, shape, off, len, mode]: [string, 
   return out
 }
 
-export async function loadAsset(base: string, onProgress?: (f: number) => void, pace?: Pace): Promise<Asset> {
-  let total = 12e6
+/** Changes whenever the files do, so that no phone keeps an old Santa. */
+export const EDITION = '?v=3'
+export async function loadAsset(base: string, onProgress?: (f: number) => void, pace?: Pace, name = 'santa'): Promise<Asset> {
+  let total = 13e6
   const [head, bin] = await Promise.all([
-    fetch(base + 'santa.json?v=2').then((r) => { if (!r.ok) throw new Error('Could not load Santa'); return r.json() }).then((j) => { total = j.size; return j }),
-    fetch(base + 'santa.bin?v=2').then(async (r) => {
+    fetch(base + name + '.json' + EDITION).then((r) => { if (!r.ok) throw new Error('Could not load Santa'); return r.json() }).then((j) => { total = j.size; return j }),
+    fetch(base + name + '.bin' + EDITION).then(async (r) => {
       if (!r.ok || !r.body) throw new Error('Could not load Santa')
       let got = 0
       const count = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(v, c) { got += v.length; onProgress?.(Math.min(0.98, got / total)); c.enqueue(v) } })

@@ -49,9 +49,9 @@ def main():
 
     # ---------- albedo ----------
     n2, n5, n14, n40, n90 = noise(1.6), noise(5), noise(14), noise(40), noise(90)
-    col = np.ones((N, N, 3), np.float32) * np.array([.862, .672, .590], np.float32)
-    col += (n40 * .005 + n90 * .006)[..., None] * np.array([.4, 1, 1.0])
-    col += (n14 * .007 + n5 * .007 + n2 * .006)[..., None] * np.array([.5, 1, 1])
+    col = np.ones((N, N, 3), np.float32) * np.array([.838, .662, .572], np.float32)
+    col += (n40 * .009 + n90 * .011)[..., None] * np.array([.4, 1, 1.0])
+    col += (n14 * .012 + n5 * .011 + n2 * .010)[..., None] * np.array([.5, 1, 1])
 
     def tint(w, c):
         nonlocal col
@@ -60,13 +60,13 @@ def main():
     tint(.30 * smoothstep(ey + 2.2, ey + 5.5, Y), (.90, .74, .64))                                   # paler forehead
     mot = np.clip(.88 + .13 * n14 + .08 * n40 + .08 * n5, .35, 1.4)
     cheek = blob((4.3, tip[1] + .75, ez + 2.2), 2.5, (1.15, .85, 1.2))
-    tint(.62 * cheek * mot, (.850, .440, .395))
+    tint(.52 * cheek * mot, (.815, .465, .405))
     tint(.25 * blob((5.4, tip[1] - 1.6, ez), 3.0) * mot, (.84, .47, .42))
     nose = np.exp(-((A / 1.75) ** 2 + ((Y - tip[1]) / 1.35) ** 2 + ((Z - tip[2] + .6) / 2.2) ** 2))
-    tint(.66 * nose * mot, (.835, .415, .375))
+    tint(.50 * nose * mot, (.800, .455, .395))
     tint(.22 * np.exp(-((A / 1.0) ** 2 + ((Y - tip[1] - 2.2) / 1.6) ** 2)) * mot, (.85, .55, .50))
     tint(.20 * blob((ex, ey - 1.35, ez + 1.7), .95, (1.8, .6, 1.5)), (.745, .500, .475))                # tired eyes
-    tint(.45 * blob((ex, ey + .75, ez + 1.6), .9, (1.8, .7, 1.5)), (.805, .555, .505))                  # lids
+    tint(.45 * blob((ex, ey + .75, ez + 1.6), .9, (1.8, .7, 1.5)), (.800, .600, .525))                  # lids
     tint(.55 * np.exp(-(((A - (ex - 1.75)) / .5) ** 2 + ((Y - ey + .25) / .45) ** 2)), (.80, .46, .43))   # tear duct corner
 
     # broken capillaries on cheeks and nose
@@ -100,7 +100,7 @@ def main():
     lips = gaussian_filter(np.asarray(im, np.float32) / 255, 5)
     inner = np.exp(-((A / 2.3) ** 4 + ((Y - mo[1] - .15) / .28) ** 2)) * smoothstep(tip[2] - 2.2, tip[2] - 3.4, Z)
     lips = np.clip(lips + inner, 0, 1)
-    tint(.80 * lips * (.9 + .1 * n5), (.735, .395, .375))
+    tint(.62 * lips * (.9 + .1 * n5), (.715, .435, .395))
     tint(.6 * inner, (.55, .20, .19))
 
     # ---------- height ----------
@@ -123,16 +123,15 @@ def main():
     S = lambda pts: [onto(p) for p in pts]
     for k, (a, l, d) in enumerate([(32, 1.9, .5), (14, 2.4, .8), (-4, 2.7, 1), (-22, 2.5, .9), (-40, 2.2, .7), (-56, 1.7, .5)]):
         a = np.radians(a); q = [oc + np.array([np.cos(a), np.sin(a), 0]) * r + np.array([0, -.10 * r * r * .3, 0]) for r in (.25, l * .5, l)]
-        q = S(q); wrinkle(H, q, .045, .030 * d); wrinkle(Hd, q, .075, .13 * d)
+        q = S(q); wrinkle(H, q, .040, .018 * d); wrinkle(Hd, q, .055, .050 * d)
     for k in range(4):                                                 # fine creases under the eye
         y = ey - 1.0 - .30 * k
         q = S([(ex - 1.5, y + .15, 0), (ex - .3, y - .22, 0), (ex + 1.4 + .1 * k, y + .18, 0)])
-        wrinkle(H, q, .04, .022 * (1 - .15 * k)); wrinkle(Hd, q, .06, .06 * (1 - .15 * k))
+        wrinkle(H, q, .04, .015 * (1 - .15 * k)); wrinkle(Hd, q, .06, .04 * (1 - .15 * k))
     for k, y in enumerate((3.1, 4.05, 5.0, 5.9)):                             # forehead
         half = S([(0, ey + y - .12, 0), (1.6, ey + y + .06, 0), (3.4, ey + y + .10, 0), (5.0, ey + y - .30, 0)])
         q = [np.array([-p[0], p[1] + .05 * (k % 2), p[2]]) for p in half[:0:-1]] + half
         wrinkle(H, q, .075, .020, one=True); wrinkle(Hd, q, .12, .13, one=True)
-    wrinkle(H, S([(.62, ey + .9, 0), (.55, ey + 1.7, 0), (.75, ey + 2.5, 0)]), .06, .045)
     wrinkle(H, S([(1.7, tip[1] + .1, 0), (2.5, tip[1] - 1.2, 0), (3.3, mo[1] + .5, 0)]), .07, .05)
     wrinkle(Hd, S([(1.7, tip[1] + .1, 0), (2.6, tip[1] - 1.0, 0), (3.6, mo[1] + .7, 0)]), .13, .16)
     wrinkle(Hd, S([(3.9, tip[1] - .3, 0), (4.35, tip[1] - 1.7, 0), (4.2, mo[1] + .3, 0)]), .10, .07)
@@ -151,9 +150,9 @@ def main():
 
     n1, n2_ = normals(H, 1.0), normals(Hd, 1.0)
     crease = np.clip(-(H + .3 * Hd) / .06, 0, 1)
-    col *= (1 - .16 * crease)[..., None]
-    rough = .50 + .03 * n14 - .10 * nose - .07 * smoothstep(ey + 2.5, ey + 4, Y) - .06 * blob((4.3, tip[1] + 1.2, ez + 2.2), 1.6) - .10 * lips
-    ao = 1 - .35 * crease
+    col *= (1 - .08 * crease)[..., None]
+    rough = .50 + .03 * n14 - .04 * nose - .04 * smoothstep(ey + 2.5, ey + 4, Y) - .06 * blob((4.3, tip[1] + 1.2, ez + 2.2), 1.6) + .04 * lips
+    ao = 1 - .28 * crease
     # fade everything to flat skin at the UV border so it meets the back of the head
     save = lambda a, n, q=90: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, n), quality=q, method=6)
     save(col, 'skin_albedo.webp', 92)
