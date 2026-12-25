@@ -229,7 +229,11 @@ void main() {
   vec2 bx = smoothstep(vec2(.115, .20), vec2(.075, .15), abs(sc)); c += vec3(.95, .98, 1.05) * bx.x * bx.y * step(0., dot(R, uFillDir)) * .55;
   gl_FragColor = vec4(c, 1.);
 #elif defined(TEETH) || defined(GUMS)
+  #ifdef GUMS
+  float deep = mix(.30, 1.25, smoothstep(3.5, 9.6, vR.z)) * uMouth;
+  #else
   float deep = smoothstep(4.5, 11.4, vR.z) * uMouth;
+  #endif
   #ifdef TEETH
     float up = smoothstep(-2.6, -4.6, vR.y); vec3 alb = mix(vec3(.60, .51, .38), vec3(.44, .33, .21), .35 * vn(vR.xy * 1.6)); float rough = .22;
   #else
