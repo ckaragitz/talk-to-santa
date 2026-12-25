@@ -1,0 +1,45 @@
+import { cleanName } from './stage.ts'
+
+export interface Child { name?: string; say?: string; age?: string; wished?: string[]; brought?: string[]; about?: string }
+
+/** Make outside text inert: no tags, no brackets, no control characters, bounded length. */
+export const plain = (s: unknown, max = 300) => String(s ?? '').normalize('NFKC').replace(/[<>[\]{}]/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+const items = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 40).map((x) => plain(x, 90)).filter(Boolean)
+
+export function readChild(v: any): Child {
+  return { name: cleanName(v?.name), say: plain(v?.say, 40), age: plain(v?.age, 12), wished: items(v?.wished), brought: items(v?.brought), about: plain(v?.about, 500) }
+}
+
+/** Where Santa is and what he is doing, from the child's own clock. */
+export function now(tz: unknown, date = new Date()) {
+  let zone = 'UTC'; try { zone = new Intl.DateTimeFormat('en-US', { timeZone: String(tz).slice(0, 60) }).resolvedOptions().timeZone } catch { /* keep UTC */ }
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', hourCycle: 'h23' }).formatToParts(date).map((x) => [x.type, x.value]))
+  const h = Number(p.hour), d = Number(p.day), part = h < 5 ? 'the middle of the night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'bedtime'
+  const dec = p.month === 'December', where = dec && d === 25 ? 'It is Christmas Day. Santa flew all night, delivered everything, and is now home at the North Pole by the fire.'
+    : dec && d === 24 ? 'It is Christmas Eve. Santa is at the North Pole getting the sleigh ready to fly tonight, once children are asleep.'
+    : dec && d < 24 ? `Christmas is in ${25 - d} sleep${25 - d === 1 ? '' : 's'}. Santa is at the North Pole, busy in the workshop.`
+    : 'It is not Christmas season. Santa is resting at the North Pole with the reindeer and dreaming up toys for next Christmas.'
+  return `${p.weekday}, ${p.month} ${p.day}, ${part} where the child is. ${where}`
+}
+
+export function opening(c: Child, tz: unknown, laughed = false, date?: Date) {
+  const s = [
+    c.name ? `Child's first name: ${c.name}${c.say ? ` (say it like: ${c.say})` : ''}` : 'Child\'s name: not known yet. Ask who is calling.',
+    c.age && `Age: ${c.age}`,
+    c.brought?.length ? `Santa already delivered: ${c.brought.join('; ')}` : 'Santa already delivered: not told. Do not invent anything.',
+    c.wished?.length && `Wished for (do not promise): ${c.wished.join('; ')}`,
+    c.about && `From the grown-up: ${c.about}`,
+  ].filter(Boolean)
+  return `<now>${now(tz, date)}</now>\n<setup>\n${s.join('\n')}\n</setup>\n<note>The video call has just connected and you can see each other. Say hello first. Be thrilled. Two short sentences at most.${laughed ? ' You are already laughing "Ho ho ho!" as the picture comes on, so do not begin with it.' : ''}</note>`
+}
+
+export type Heard = { kind: 'said' | 'babble' | 'quiet' | 'note' | 'ending'; text?: string }
+export function turn(h: Heard) {
+  switch (h.kind) {
+    case 'said': return `<child_says>${plain(h.text, 600)}</child_says>`
+    case 'babble': return '<child_says>(happy babble, no clear words)</child_says>'
+    case 'quiet': return '<quiet/>'
+    case 'note': return `<note>${plain(h.text, 400)}</note>`
+    case 'ending': return '<note>The call is ending now. Say a short, loving goodbye.</note>'
+  }
+}

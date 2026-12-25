@@ -1,0 +1,72 @@
+import { config } from './config.ts'
+
+export interface Timing { chars: string[]; start: number[]; end: number[] }
+export interface Chunk { audio: string; timing?: Timing }
+export const RATE = 24000
+export const VOICE_NAME = 'Santa Claus (talk-to-santa)'
+/** Used by Voice Design when the account has no Santa yet. */
+export const VOICE_BRIEF = 'Santa Claus. A very old, very jolly man with a deep, round, resonant baritone and a warm, slightly gravelly twinkle. Speaks slowly and musically, smiling, like a loving grandfather telling a bedtime story by the fire. Rich belly chuckle. Gentle and kind, never scary, never booming. Close microphone, clean studio recording, American English.'
+export const VOICE_SAMPLE = '[laughs] Ho, ho, ho! Merry Christmas, sweetheart! Oh, I am so very, very happy to see you! I am sitting by my big warm fire with a cup of hot cocoa. And do you know who is snoring in the snow? Rudolph! [laughs] Ho, ho, ho!'
+
+const OLD_AND_WARM = 'pqHfZKP75CvOlQylNhV4'
+const api = (path: string, init: RequestInit = {}) => fetch(config.elevenBase + path, { ...init, headers: { 'xi-api-key': config.elevenKey, 'content-type': 'application/json', ...init.headers } })
+
+let found: { key: string; id: Promise<string> } | null = null
+/** The chosen voice, else a voice named Santa in the account, else an old, warm stock voice. */
+export function voiceId(): Promise<string> {
+  if (config.voiceId) return Promise.resolve(config.voiceId)
+  const key = config.elevenBase + config.elevenKey; if (found?.key === key) return found.id
+  const id = (async () => { try { const r = await api('/v1/voices'); if (r.ok) { const v = ((await r.json()) as any).voices as { voice_id: string; name: string }[]; const s = v.find((x) => x.name === VOICE_NAME) ?? v.find((x) => /\bsanta\b|\bclaus\b/i.test(x.name)); if (s) return s.voice_id } } catch { /* use the stock voice */ } return OLD_AND_WARM })()
+  found = { key, id }; return id
+}
+
+const HO = /\bho[,.!]?\s+ho[,.!]?\s+ho\b[.!,]*/gi
+/** What the voice model reads: laughter cues where it understands them, and a big, slow belly laugh every time. */
+export function direct(text: string, model: string) {
+  const acts = /^eleven_v[34]/.test(model)
+  return text.replace(HO, acts ? '[laughs] Ho, ho, ho!' : 'Hoh, hoh, hohhh!').replace(/\bhee hee( hee)?\b/gi, acts ? '[laughs] Hee hee hee' : 'Hee hee')
+}
+
+/** Stream speech with the timing of every character, for lip sync. */
+export async function* speak(text: string, o: { previous?: string; signal?: AbortSignal; calm?: boolean } = {}): AsyncGenerator<Chunk> {
+  const voice = await voiceId(); let lastError = ''
+  for (const model of [...new Set([config.voiceModel, 'eleven_flash_v2_5'])]) {
+    const said = direct(text, model), r = await api(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream/with-timestamps?output_format=pcm_${RATE}`, {
+      method: 'POST', signal: o.signal, body: JSON.stringify({ text: said, model_id: model, voice_settings: { stability: o.calm ? 0.6 : 0.42, similarity_boost: 0.85, style: 0.35, use_speaker_boost: true, speed: 0.92 }, ...(o.previous && !/^eleven_v[34]/.test(model) ? { previous_text: o.previous.slice(-200) } : {}) }),
+    })
+    if (!r.ok || !r.body) { lastError = `voice ${r.status}`; await r.body?.cancel(); if (r.status === 401 || r.status === 402 || r.status === 429) break; continue }
+    const dec = new TextDecoder(); let buf = ''
+    const parse = (line: string): Chunk | null => { const s = line.replace(/^data:\s*/, '').trim(); if (!s || s[0] !== '{') return null; const j = JSON.parse(s), a = j.alignment; return { audio: j.audio_base64 ?? '', timing: a ? unspoken({ chars: a.characters, start: a.character_start_times_seconds, end: a.character_end_times_seconds }) : undefined } }
+    for await (const b of r.body as unknown as AsyncIterable<Uint8Array>) { buf += dec.decode(b, { stream: true }); let i: number; while ((i = buf.indexOf('\n')) >= 0) { const c = parse(buf.slice(0, i)); buf = buf.slice(i + 1); if (c) yield c } }
+    const c = parse(buf); if (c) yield c
+    return
+  }
+  throw new Error(lastError || 'voice unavailable')
+}
+
+/** Voice cues such as [laughs] have timings but no letters to lip-sync. */
+function unspoken(t: Timing): Timing { let deep = 0; const chars = t.chars.map((c) => { if (c === '[') { deep++; return ' ' } if (c === ']') { deep = Math.max(0, deep - 1); return ' ' } return deep ? ' ' : c }); return { ...t, chars } }
+
+export async function whole(text: string): Promise<Chunk> {
+  const parts: Buffer[] = [], t: Timing = { chars: [], start: [], end: [] }
+  for await (const c of speak(text)) { if (c.audio) parts.push(Buffer.from(c.audio, 'base64')); if (c.timing) { t.chars.push(...c.timing.chars); t.start.push(...c.timing.start); t.end.push(...c.timing.end) } }
+  return { audio: Buffer.concat(parts).toString('base64'), timing: t }
+}
+
+/** Little reactions and belly laughs, made once and played instantly so there is never dead air. */
+export const JOLLY = [
+  { id: 'ho1', text: 'Ho ho ho!' }, { id: 'ho2', text: 'Ohhh, ho ho ho!' }, { id: 'ho3', text: 'Ho ho ho ho!' },
+  { id: 'hm1', text: 'Hmmm!' }, { id: 'hm2', text: 'Ohhh!' }, { id: 'hm3', text: 'Oh my!' }, { id: 'hm4', text: 'Mmm-hmm!' },
+  { id: 'snow', text: 'Oh my jingle bells! The snow is blowing so loud up here! Can you say that again?' },
+  { id: 'bye', text: 'Oh! The reindeer are calling me! I love talking with you. Merry Christmas! Bye bye!' },
+]
+let jolly: { key: string; p: Promise<(Chunk & { id: string; text: string })[]> } | null = null
+export function jollyTakes() {
+  const key = config.elevenBase + config.voiceId + config.voiceModel; if (jolly?.key === key) return jolly.p
+  const p = Promise.all(JOLLY.map(async (j) => ({ ...j, ...(await whole(j.text)) }))); p.catch(() => { jolly = null }); jolly = { key, p }; return p
+}
+
+export async function earsToken() {
+  const r = await api('/v1/single-use-token/realtime_scribe', { method: 'POST' }); if (!r.ok) throw new Error(`ears ${r.status}`)
+  return ((await r.json()) as { token: string }).token
+}

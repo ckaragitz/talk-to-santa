@@ -1,0 +1,65 @@
+/** Splits Santa's streamed script into spoken segments, stage cues, and things to remember. */
+export const CUES = new Set(['wave', 'laugh', 'big_laugh', 'hug', 'point_up', 'boop', 'clap', 'think', 'heart', 'surprise', 'wink', 'shh', 'kiss', 'thumbs_up', 'peekaboo', 'nod', 'shake_head', 'lean_in', 'listen', 'glasses', 'hat', 'yawn', 'dance', 'look_around', 'cocoa', 'cookie', 'wrap', 'bells', 'teddy', 'list', 'book', 'candy_cane', 'elf', 'happy', 'excited', 'gentle', 'curious', 'proud', 'surprised', 'sleepy', 'warm'])
+
+export interface Cue { name: string; at: number }
+export interface Segment { text: string; cues: Cue[] }
+export interface Script { segments: Segment[]; name?: string; bye?: boolean }
+
+const END = /[.!?…]+["'”’)]*\s+$/
+
+export class StageParser {
+  private raw = ''
+  private text = ''
+  private cues: Cue[] = []
+  private first = true
+
+  /** Feed streamed text; returns whatever became complete. */
+  push(delta: string): Script {
+    this.raw += delta
+    const out: Script = { segments: [] }
+    while (this.raw) {
+      const i = this.raw.search(/[[*<{]/)
+      if (i < 0) { this.say(this.raw, out); this.raw = ''; break }
+      if (i > 0) { this.say(this.raw.slice(0, i), out); this.raw = this.raw.slice(i) }
+      const close = { '[': ']', '*': '*', '<': '>', '{': '}' }[this.raw[0]]!, j = this.raw.indexOf(close, 1)
+      // brackets are never spoken: wait for the end, and give up on anything absurdly long
+      if (j < 0) { if (this.raw.length > 80) { this.raw = this.raw.slice(1); continue } break }
+      if (this.raw[0] === '[') this.cue(this.raw.slice(1, j), out)
+      this.raw = this.raw.slice(j + 1)
+    }
+    return out
+  }
+
+  end(): Script { this.raw = ''; const out: Script = { segments: [] }; this.flush(out); return out }
+
+  private cue(body: string, out: Script) {
+    const m = /^\s*name\s*:\s*([^\]]{1,40})$/i.exec(body)
+    if (m) { const n = cleanName(m[1]); if (n) out.name = n; return }
+    const c = body.trim().toLowerCase().replace(/[\s-]+/g, '_')
+    if (c === 'bye') out.bye = true
+    else if (CUES.has(c)) this.cues.push({ name: c, at: this.text.length })
+  }
+
+  private say(s: string, out: Script) {
+    for (const ch of s.replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F\u200D_#`~|]/gu, '').replace(/[\r\n]+/g, ' ').replace(/\s*[—–]\s*/g, ', ')) {
+      if (ch === ' ' && (!this.text || this.text.endsWith(' '))) continue
+      if (/[,.!?]/.test(ch) && this.text.endsWith(' ')) this.text = this.text.slice(0, -1)
+      this.text += ch
+      // the very first words go out at once so he starts speaking sooner; later ones are kept in natural breaths
+      if (END.test(this.text) && (this.first || this.text.length > 24)) this.flush(out)
+    }
+  }
+
+  private flush(out: Script) {
+    const text = this.text.trim()
+    if (/[\p{L}\p{N}]/u.test(text)) { out.segments.push({ text, cues: this.cues.map((c) => ({ name: c.name, at: Math.min(c.at, text.length) })) }); this.first = false }
+    else if (this.cues.length) out.segments.push({ text: '', cues: this.cues.map((c) => ({ name: c.name, at: 0 })) })
+    this.text = ''; this.cues = []
+  }
+}
+
+/** A first name and nothing else. */
+export function cleanName(s: unknown) {
+  const n = String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{M}' -]/gu, '').replace(/\s+/g, ' ').trim().split(' ')[0].slice(0, 24)
+  return n ? n[0].toLocaleUpperCase() + n.slice(1) : ''
+}

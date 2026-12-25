@@ -7,3 +7,4 @@ dist/
 .vercel/
 *.log
 __pycache__/
+voice-previews

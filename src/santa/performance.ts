@@ -213,6 +213,10 @@ export class Performance {
   contactError() { let e = 0; for (const [h, s] of [[this.L, 'Left'], [this.R, 'Right']] as const) if (h.contact) { const w = new THREE.Vector3().setFromMatrixPosition(this.santa.body.bone(s + 'Hand').matrixWorld).applyMatrix4(this.chestInv); e = Math.max(e, w.distanceTo(h.target)) } return e }
   look(x: number, y: number, dur: number) { this.gaze = [x, y, 0]; this.gazeUntil = this.t + dur }
 
+  private ho0 = -9; private ho1 = -9
+  /** A belly laugh on top of whatever else he is doing. */
+  chuckle(dur: number) { this.ho0 = this.t; this.ho1 = this.t + dur }
+
   // ---- public
   get current() { return this.clip?.name ?? null }
   get clipTime() { return this.clip?.t ?? 0 }
@@ -231,6 +235,7 @@ export class Performance {
   update(dt: number) {
     dt = Math.min(dt, 0.05); const t = (this.t += dt), s = this.santa, speaking = this.mode === 'speaking'
     this.laugh = this.bob = this.twist = this.nodX = this.nodY = this.nodZ = this.chew = this.chewSide = 0
+    if (t < this.ho1) this.laugh = Math.min(1, (t - this.ho0) * 6, (this.ho1 - t) * 3)
     this.life(dt, speaking)
     // ---- clip
     const c = this.clip

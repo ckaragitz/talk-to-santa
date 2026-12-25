@@ -1,0 +1,67 @@
+:root { --ink: #fff; --soft: rgb(255 255 255 / .72); --green: #30c85a; --red: #f0443a; --paper: #fbf6ee; --bark: #2b1d16; --s: 1; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color-scheme: dark }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14100e; color: var(--ink); overscroll-behavior: none }
+button, input, textarea { font: inherit; color: inherit }
+button { cursor: pointer; border: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none }
+:focus-visible { outline: 3px solid #ffd479; outline-offset: 3px }
+p, h1, h2, h3 { margin: 0 }
+
+.room { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(90% 80% at 50% 38%, #2c4438, #16241e 62%, #0d1613) }
+.device { position: relative; width: var(--w, 100vw); height: var(--h, 100dvh); flex: none }
+.glass { position: absolute; inset: 0; overflow: hidden; background: #1a0f0a; container-type: size }
+.bar { display: none }
+[data-view=phone] .device { border-radius: 58px; background: #0b0b0d; padding: 0; box-shadow: 0 0 0 2px #55565c, 0 0 0 12px #0b0b0d, 0 0 0 14px #3a3b40, 0 34px 80px rgb(0 0 0 / .5) }
+[data-view=phone] .glass { border-radius: 48px }
+[data-view=ipad] .device { border-radius: 34px; box-shadow: 0 0 0 20px #0b0b0d, 0 0 0 22px #4a4b50, 0 34px 80px rgb(0 0 0 / .5) }
+[data-view=ipad] .glass { border-radius: 16px }
+[data-view=computer] .device { border-radius: 14px; box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 30px 90px rgb(0 0 0 / .55); overflow: hidden }
+[data-view=computer] .bar { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; background: #2b2724; font-size: 13px; font-weight: 600; color: var(--soft) }
+.bar i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57 } .bar i:nth-child(2) { background: #febc2e } .bar i:nth-child(3) { background: #28c840 }
+.bar span { flex: 1; text-align: center; padding-right: 60px }
+[data-view=computer] .glass { top: 38px }
+.views { position: fixed; z-index: 5; top: max(14px, env(safe-area-inset-top)); left: 50%; translate: -50%; display: none; padding: 3px; border-radius: 12px; background: rgb(0 0 0 / .34) }
+.views button { padding: 7px 14px; border-radius: 9px; background: none; font-size: 13px; font-weight: 550; color: var(--soft); white-space: nowrap } .views button[aria-pressed=true] { background: rgb(255 255 255 / .17); color: #fff }
+body:not([data-view=full]) .views, body[data-roomy]:not([data-screen=live]):not([data-screen=ringing]) .views { display: flex }
+
+#santa { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .8s } [data-lit] #santa { opacity: 1 }
+.shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgb(0 0 0 / .42), transparent 24%, transparent 62%, rgb(0 0 0 / .5)); transition: opacity .5s }
+[data-screen=live]:not([data-chrome]) .shade { opacity: .25 }
+[data-screen=gate] .shade { background: rgb(18 10 6 / .62) }
+.panel, #live { position: absolute; inset: 0; display: none; padding: calc(env(safe-area-inset-top) + 9cqh) 24px calc(env(safe-area-inset-bottom) + 7cqh); flex-direction: column; align-items: center; text-align: center }
+[data-screen=loading] #loading, [data-screen=gate] #gate, [data-screen=ready] #ready, [data-screen=ringing] #ringing, [data-screen=ended] #ended { display: flex } [data-screen=live] #live { display: block; padding: 0 }
+.who { font-size: clamp(30px, 6.2cqmin, 46px); font-weight: 650; letter-spacing: -.015em; line-height: 1.1; text-wrap: balance; text-shadow: 0 1px 14px rgb(0 0 0 / .45) }
+.where { margin-top: 6px; font-size: 18px; color: rgb(255 255 255 / .86); text-shadow: 0 1px 10px rgb(0 0 0 / .5); font-variant-numeric: tabular-nums }
+.stack { margin-top: auto; display: grid; gap: 12px; width: min(100%, 320px) }
+.pill { min-height: 54px; padding: 0 26px; border-radius: 27px; font-size: 18px; font-weight: 620 } .pill:active { scale: .97 } .pill:disabled { opacity: .55 }
+.green { background: var(--green); color: #04240d } .red { background: var(--red) } .clear { background: rgb(255 255 255 / .2); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px) }
+.hint { margin-top: 16px; max-width: 36ch; font-size: 15px; line-height: 1.4; color: rgb(255 255 255 / .85); text-shadow: 0 1px 8px rgb(0 0 0 / .7); text-wrap: balance }
+.error { max-width: 38ch; font-size: 15px; line-height: 1.4; color: #ffd3cb; text-wrap: balance } .error:empty, .note:empty { display: none } #ready .error { margin-top: 12px; padding: 10px 16px; border-radius: 14px; background: rgb(80 14 8 / .8) }
+.track { margin-top: auto; width: min(60%, 220px); height: 5px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / .2) } #track { height: 100%; width: 0; background: #fff; border-radius: 3px }
+#gate { justify-content: center } #gate form { display: grid; gap: 10px; width: min(100%, 320px); text-align: left } #gate h1 { font-size: 28px; letter-spacing: -.01em; margin-bottom: 10px } #gate label { font-size: 15px; color: var(--soft) } #gate input { height: 54px; padding: 0 16px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .3); background: rgb(0 0 0 / .35); font-size: 18px } #gate .pill { margin-top: 8px }
+
+.answer { margin-top: auto; display: flex; align-items: center; justify-content: space-around; width: min(100%, 460px) }
+.round { position: relative; display: grid; place-items: center; width: 62px; height: 62px; padding: 0; border-radius: 50%; background: rgb(255 255 255 / .22); -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); color: #fff } .round svg { width: 29px; height: 29px; pointer-events: none } .round:active { scale: .94 }
+.round.red { background: var(--red) } .round.green { background: var(--green) } .round[aria-pressed=true] { background: #fff; color: #1c1512 }
+.round.big { width: 116px; height: 116px; animation: hop 1.5s infinite } .round.big svg { width: 54px; height: 54px }
+@keyframes hop { 0%, 46%, 100% { transform: none } 8% { transform: translateY(-9px) rotate(-7deg) } 16% { transform: translateY(-5px) rotate(7deg) } 24% { transform: translateY(-9px) rotate(-6deg) } 34% { transform: rotate(4deg) } }
+.hold::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(#fff var(--k, 0%), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)) }
+
+.top { position: absolute; inset: 0 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 20px 0; transition: opacity .4s, translate .4s } #live .who { font-size: 22px } #live .where { margin-top: 2px; font-size: 15px }
+.controls { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 22px); translate: -50%; display: flex; gap: 16px; padding: 14px 18px; border-radius: 50px; background: rgb(28 18 14 / .42); -webkit-backdrop-filter: blur(26px) saturate(1.4); backdrop-filter: blur(26px) saturate(1.4); transition: opacity .4s, translate .4s }
+body:not([data-chrome]) .top { opacity: 0; translate: 0 -14px } body:not([data-chrome]) .controls { opacity: 0; translate: -50% 24px; pointer-events: none }
+.self { position: absolute; right: 16px; top: calc(env(safe-area-inset-top) + 16px); width: clamp(96px, 24cqmin, 210px); aspect-ratio: 3/4; border-radius: 18px; overflow: hidden; background: #3a2c25; box-shadow: 0 8px 26px rgb(0 0 0 / .4); touch-action: none; cursor: grab; transition: translate .35s cubic-bezier(.2, .9, .3, 1.1); display: grid; place-items: center }
+@container (min-aspect-ratio: 1) { .self { aspect-ratio: 4/3; width: clamp(150px, 25cqmin, 280px) } }
+.self video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1) } .self[data-off] video { display: none } .self svg { width: 44%; opacity: .45 } .self.drag { transition: none; cursor: grabbing }
+.note { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 84px); translate: -50%; width: max-content; max-width: min(74%, 380px); padding: 9px 16px; border-radius: 18px; background: rgb(28 18 14 / .72); font-size: 15px; line-height: 1.35 }
+.caption { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 124px); translate: -50%; width: max-content; max-width: min(88%, 620px); padding: 9px 16px; border-radius: 14px; background: rgb(10 6 4 / .68); font-size: 20px; line-height: 1.35; text-wrap: balance } .caption:empty, body:not([data-captions]) .caption { display: none }
+
+dialog { position: absolute; inset: auto 0 0; margin: 0 auto; width: min(100%, 560px); max-width: none; max-height: 92%; padding: 0; border: 0; border-radius: 26px 26px 0 0; background: var(--paper); color: var(--bark); color-scheme: light; overflow: auto; overscroll-behavior: contain; box-shadow: 0 -10px 60px rgb(0 0 0 / .4) }
+dialog[open] { animation: rise .32s cubic-bezier(.2, .9, .3, 1) } @keyframes rise { from { translate: 0 60px; opacity: 0 } } dialog::backdrop { background: transparent }
+@container (min-width: 760px) { dialog { bottom: 28px; border-radius: 26px } }
+dialog form { display: grid; gap: 16px; padding: 0 22px calc(env(safe-area-inset-bottom) + 24px); text-align: left }
+dialog header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -22px; padding: 18px 22px 10px; background: var(--paper) } h2 { font-size: 22px; letter-spacing: -.01em; text-wrap: balance } h3 { font-size: 15px; margin-top: 6px }
+.x { min-height: 44px; padding: 0 4px; background: none; font-size: 17px; font-weight: 620; color: #a3211b } .soft { font-size: 14px; line-height: 1.45; color: #6d5a4e } .link { padding: 6px 0; background: none; color: #a3211b; text-decoration: underline } dialog .error { color: #a3211b }
+dialog label { display: block; margin-bottom: 6px; font-size: 15px; font-weight: 600 } dialog input, dialog textarea { display: block; width: 100%; padding: 12px 14px; border: 1px solid #cdbdae; border-radius: 12px; background: #fff; font-size: 17px; line-height: 1.4; resize: vertical } dialog ::placeholder { color: #8b7a6e } dialog .field .soft { margin-top: 8px }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px } .photo, .chips button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: #efe4d6; font-size: 15px; font-weight: 560; color: var(--bark) } .photo { margin-top: 8px } .photo:disabled { opacity: .6 }
+.chips { display: flex; flex-wrap: wrap; gap: 8px } .chips button[aria-pressed=true] { background: var(--bark); color: #fff } .chips button:active { scale: .96 } .say { display: flex; gap: 10px } .say input { flex: 1; min-width: 0 } .say .pill { min-height: 48px; padding: 0 20px }
+@media (prefers-reduced-motion: reduce) { .round.big { animation: none } dialog[open] { animation: none } }
