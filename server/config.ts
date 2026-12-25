@@ -19,6 +19,8 @@ export const config = {
   get callCents() { return Math.round(num('CALL_BUDGET_CENTS', 150)) },
   get callMinutes() { return num('CALL_MINUTES', 20) },
   get callsPerDay() { return Math.round(num('CALLS_PER_DAY', 25)) },
+  /** wish lists read from a photo, counted like calls */
+  get photosPerDay() { return Math.round(num('PHOTOS_PER_DAY', 20)) },
   get secure() { return env('NODE_ENV') === 'production' || !!env('VERCEL') },
 }
 

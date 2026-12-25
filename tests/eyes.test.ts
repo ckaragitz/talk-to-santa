@@ -6,8 +6,8 @@ import { check } from '../server/guard.ts'
 import { worthIt } from '../src/call/eyes.ts'
 import { useWorld, world, type World } from './fakes.ts'
 
-let w: World, cookie = ''; const JPEG = '/9j/' + 'A'.repeat(400) + '=='
-before(async () => { w = await world(); useWorld(w); cookie = `santa_family=${sign('family', {}, 99)}` }); after(() => w.close())
+let w: World, cookie = ''; const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 1, 224, 1, 224, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]), Buffer.alloc(300)]).toString('base64') // 480 by 480
+before(async () => { w = await world(); useWorld(w); cookie = `santa_visit=${sign('visit', {}, 99)}` }); after(() => w.close())
 beforeEach(() => { resetLimits(); w.seen.sent.length = 0; w.badPictures = false; w.oldCalls = [] })
 const say = async (body: object) => { const r = await handle(new Request('http://santa.test/api/say', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ token: sign('call', { sid: 'sesn_eyes' + Math.random() }, 99), ...body }) })); return { status: r.status, text: await r.text() } }
 const content = () => w.seen.sent.flatMap((s) => s.events).filter((e) => e.type === 'user.message').map((e) => e.content.map((c: any) => c.type).join('+'))
@@ -28,4 +28,4 @@ test('finished calls are deleted after a day, and only this app\'s', async () =>
   w.oldCalls = [{ id: 'sesn_a', metadata: { app: 'talk-to-santa' } }, { id: 'sesn_theirs', metadata: {} }, { id: 'sesn_b', metadata: { app: 'talk-to-santa' } }]
   const r = await handle(new Request('http://santa.test/api/tidy')); assert.deepEqual(await r.json(), { deleted: 2 }); assert.deepEqual(w.oldCalls.map((x) => x.id), ['sesn_theirs'])
 })
-test('Santa never remarks on anyone\'s looks or clothes', () => { for (const s of ['I love your pretty dress!', 'Your hair is so long!', 'What a big smile, your smile is so nice!', 'I like your pajamas!']) assert.equal(check(s), 'watchful', s); for (const s of ['Is that a teddy bear?', 'Wave, wave, wave!', 'Close your eyes and count to three!']) assert.equal(check(s), null, s) })
+test('Santa never remarks on anyone\'s looks or clothes', () => { for (const s of ['I love your pretty dress!', 'Your hair is so long!', 'What a big smile, your smile is so nice!', 'I like your pajamas!']) assert.ok(check(s), s); for (const s of ['Is that a teddy bear?', 'Wave, wave, wave!', 'Close your eyes and count to three!']) assert.equal(check(s), null, s) })

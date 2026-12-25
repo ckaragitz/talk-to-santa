@@ -6,7 +6,7 @@ const HOST = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime'
 /** Listens to the child: a live level meter, and words as they are spoken. */
 export class Ears {
   level = 0; /** seconds of voice heard since last cleared, and time since voice was last heard */ voiced = 0; silent = 99
-  muted = false; private floor = 0.006; private ws: WebSocket | null = null; private back: Int16Array[] = []; private shut = false; private tries = 0; private node: AudioWorkletNode | null = null; private src: MediaStreamAudioSourceNode | null = null; private rec: any = null; private barred = false
+  muted = false; /** do not listen just now: it would only be Santa's own voice coming out of the speaker */ deaf = false; private floor = 0.006; private ws: WebSocket | null = null; private back: Int16Array[] = []; private shut = false; private tries = 0; private node: AudioWorkletNode | null = null; private src: MediaStreamAudioSourceNode | null = null; private rec: any = null; private barred = false
   constructor(private ctx: AudioContext, private on: Hearing, private url = (window as any).__EARS_URL__ ?? HOST) {}
 
   async open(stream: MediaStream, token: string | null, callToken: string, terms: string[]) {
@@ -14,11 +14,13 @@ export class Ears {
     this.node.port.onmessage = (e) => this.heard(new Int16Array(e.data.pcm), e.data.level); this.src.connect(this.node); this.connect(token, callToken, terms)
   }
   private heard(p: Int16Array, rms: number) {
-    if (this.muted) { this.level = 0; p.fill(0) }
+    if (this.muted || this.deaf) { this.level = 0; p.fill(0); this.silent += 0.05 }
     else { this.floor += (rms - this.floor) * (rms < this.floor ? 0.08 : 0.0025); const l = Math.max(0, Math.min(1, (rms - this.floor * 2.2) * 9)); this.level = Math.max(l, this.level * 0.8); if (l > 0.06) { this.voiced += 0.05; this.silent = 0 } else this.silent += 0.05 }
     if (this.ws?.readyState === 1) { if (this.back.length) { for (const b of this.back) this.send(b); this.back = [] } this.send(p) } else { this.back.push(p); if (this.back.length > 80) this.back.shift() }
   }
-  private send(p: Int16Array) { const b = new Uint8Array(p.buffer); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); this.ws!.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: btoa(s), commit: false, sample_rate: 16000 })) }
+  /** He is answering these words now: whatever comes next is a new thought. */
+  flush() { if (this.ws?.readyState === 1) this.send(new Int16Array(800), true) }
+  private send(p: Int16Array, commit = false) { const b = new Uint8Array(p.buffer); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); this.ws!.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: btoa(s), commit, sample_rate: 16000 })) }
 
   private async connect(token: string | null, callToken: string, terms: string[]) {
     if (this.shut) return

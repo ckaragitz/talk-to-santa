@@ -38,7 +38,7 @@ export type Heard = { kind: 'said' | 'babble' | 'quiet' | 'note' | 'ending'; tex
 export function turn(h: Heard): string {
   switch (h.kind) {
     case 'said': { const t = plain(h.text, 600); return t ? `<child_says>${t}</child_says>` : turn({ kind: 'babble' }) }
-    case 'babble': return '<child_says>(happy babble, no clear words)</child_says>'
+    case 'babble': return '<child_says>(sounds without clear words: maybe babble, maybe laughing, maybe crying)</child_says>'
     case 'quiet': return '<quiet/>'
     case 'note': return `<note>${plain(h.text, 400)}</note>`
     case 'ending': return '<note>The call is ending now. Say a short, cheerful goodbye to the whole family.</note>'

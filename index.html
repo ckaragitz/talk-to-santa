@@ -33,14 +33,14 @@
         <div class="front" aria-hidden="true"><div class="porch"><i class="fire"></i><i class="leaf l"></i><i class="leaf r"></i><i class="wall"></i><i class="glow a"></i><i class="glow b"></i></div><i class="dusk"></i><canvas id="snow"></canvas></div>
         <h1 id="gate-title">Knock, knock!</h1><p class="sub" id="gate-sub">Santa is home. Who is at the door?</p>
         <form id="gate-form"><label for="code">Family code</label>
-          <div class="knock"><input id="code" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Family code" required><button aria-label="Ring the bell"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bell"/></svg></button></div>
+          <div class="knock"><input id="code" name="knock" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore enterkeyhint="go" placeholder="Family code" required><button aria-label="Ring the bell"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bell"/></svg></button></div>
           <p class="error" id="gate-error" role="alert"></p></form>
       </section>
 
       <section class="panel" id="ready">
         <p class="who">Santa Claus</p><p class="where" id="ready-line">North Pole</p>
         <div class="stack"><button class="pill green" id="ring">Ring now</button><button class="pill clear" id="setup-open">Set up for your child</button></div>
-        <label class="see"><input type="checkbox" id="f-sees" checked><i aria-hidden="true"></i><span>Let Santa see toys<small>Small camera stills go to Claude during the call and are deleted within two days.</small></span></label>
+        <label class="see"><input type="checkbox" id="f-sees" checked><i aria-hidden="true"></i><span>Let Santa see toys<small>Small camera stills go to Claude during the call. The app then deletes them, usually within two days.</small></span></label>
         <p class="hint" id="ready-note">For grown-ups: tap Ring now, allow the camera and microphone, then hand over the phone.</p>
         <p class="error" id="ready-error" role="alert"></p>
       </section>

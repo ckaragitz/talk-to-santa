@@ -12,7 +12,7 @@ beforeEach(async () => { resetLimits(); const d = await world(); d.close(); w.sc
 const ring = async (child: unknown = {}) => { const r = await post('call', { child, tz: 'America/Chicago', laughed: true }); assert.equal(r.status, 200); return r.json() as Promise<any> }
 
 test('the gate: nothing that costs money works without the family code', async () => {
-  const good = cookie; for (const c of ['', 'santa_family=x.y', good + 'x', `santa_family=${sign('call', { sid: 's' }, 99)}`, `santa_family=${sign('family', {}, -5)}`]) { cookie = c; for (const p of ['call', 'say', 'ears', 'hush', 'photo']) assert.equal((await post(p, {})).status, 401, `${p} with ${c}`); assert.equal((await handle(new Request('http://santa.test/api/jolly', { headers: { cookie: c } }))).status, 401) }
+  const good = cookie; for (const c of ['', 'santa_visit=x.y', good + 'x', `santa_visit=${sign('call', { sid: 's' }, 99)}`, `santa_visit=${sign('visit', {}, -5)}`]) { cookie = c; for (const p of ['call', 'say', 'ears', 'hush', 'photo']) assert.equal((await post(p, {})).status, 401, `${p} with ${c}`); assert.equal((await handle(new Request('http://santa.test/api/jolly', { headers: { cookie: c } }))).status, 401) }
   assert.equal(w.seen.created.length, 0); assert.equal(w.seen.tts.length, 0)
 })
 test('the family code: wrong guesses fail and are slowed', async () => {
@@ -49,3 +49,11 @@ test('hanging up mid-sentence stops the spending', async () => { w.delay = 25; w
 test('talking over Santa: the new answer is the one heard', async () => { w.delay = 12; w.script = (t) => (/first/.test(t) ? 'The first answer goes on and on. '.repeat(8) : 'This is the second answer!'); const { token } = await ring(), a = await post('say', { token, heard: { kind: 'said', text: 'first' } }), rd = a.body!.getReader(); await rd.read(); await rd.cancel(); const out = await lines(await post('say', { token, heard: { kind: 'said', text: 'second' }, interrupted: true })); assert.equal(out.filter((l) => l.t === 'seg').map((l) => l.text).join(' '), 'This is the second answer!') })
 test('a photo becomes a tidy list', async () => { const r = await post('photo', { type: 'image/jpeg', image: 'aGk=' }); assert.deepEqual(await r.json(), { items: ['a red train', 'b fuzzy bear /b'] }); assert.equal((await post('photo', { type: 'text/html', image: 'aGk=' })).status, 400); assert.equal((await post('photo', { type: 'image/png', image: 'http://x' })).status, 400) })
 test('tokens cannot be edited', () => { const t = sign('call', { sid: 'a' }, 60); assert.ok(verify('call', t)); const [b, s] = t.split('.'); assert.equal(verify('call', Buffer.from(JSON.stringify({ sid: 'b', k: 'call', x: 9e9 })).toString('base64url') + '.' + s), null); assert.equal(verify('call', b + '.'), null); assert.equal(verify('call', `${b}.${s}.x`), null); assert.equal(verify('call', 'x'.repeat(5000)), null) })
+test('through the real web server: one sign-in, both cookies, and the call goes through', async () => {
+  const { createServer } = await import('node:http'), { api } = await import('../server/adapter.ts'), s = createServer((q, r) => void api(q, r)); await new Promise<void>((f) => s.listen(0, '127.0.0.1', f)); const at = `http://127.0.0.1:${(s.address() as any).port}/api/`
+  try {
+    const go = (path: string, body: unknown, jar = '') => fetch(at + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie: jar }, body: JSON.stringify(body) }), r = await go('enter', { code: 'jingle bells 2026' }), set = r.headers.getSetCookie()
+    assert.deepEqual(set.map((c) => c.split('=')[0]).sort(), ['santa_known', 'santa_visit']); assert.doesNotMatch(set.find((c) => c.startsWith('santa_visit'))!, /Max-Age|Expires/, 'the visit ends with the browser')
+    assert.equal((await go('call', { child: {} }, set.map((c) => c.split(';')[0]).join('; '))).status, 200); assert.equal((await go('call', { child: {} }, set.find((c) => c.startsWith('santa_known'))!.split(';')[0])).status, 401, 'being known is not being let in')
+  } finally { s.close(); s.closeAllConnections() }
+})

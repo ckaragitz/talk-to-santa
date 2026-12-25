@@ -9,7 +9,7 @@ import { patience, voiceId } from '../server/voice.ts'
 import { useWorld, world, type World } from './fakes.ts'
 
 let w: World, site: Server, port = 0, cookie = ''
-before(async () => { w = await world(); useWorld(w); site = createServer((q, r) => void api(q, r)); await new Promise<void>((f) => site.listen(0, '127.0.0.1', f)); port = (site.address() as AddressInfo).port; cookie = 'santa_family=' + sign('family', {}, 600) })
+before(async () => { w = await world(); useWorld(w); site = createServer((q, r) => void api(q, r)); await new Promise<void>((f) => site.listen(0, '127.0.0.1', f)); port = (site.address() as AddressInfo).port; cookie = 'santa_visit=' + sign('visit', {}, 600) })
 after(() => { site.closeAllConnections(); site.close(); w.close() })
 const hello = () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?'
 beforeEach(() => { resetLimits(); Object.assign(wait, { settle: 150, answer: 900, poll: 30 }); Object.assign(patience, { lookup: 4000, speech: 9000 }); Object.assign(w, { script: hello, lag: 0, echoes: true, callsToday: 0, delay: 3, voiceStatus: () => 200 }); w.seen.created.length = w.seen.sent.length = w.seen.tts.length = 0 })

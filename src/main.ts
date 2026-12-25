@@ -14,7 +14,7 @@ type Screen = 'loading' | 'gate' | 'ready' | 'ringing' | 'live' | 'ended'
 const snow = new Snow($<HTMLCanvasElement>('snow')), screen = (s: Screen) => { body.dataset.screen = s; delete body.dataset.door; if (s === 'gate') snow.start(); else snow.stop(); sizeUp() }
 const SAY: Record<string, string> = {
   wrong_code: 'That is not the code. Give it another try!', slow_down: 'Too many tries. Wait a few minutes, then try again.', offline: 'No internet connection. Check it, then try again.',
-  not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
+  not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_photos_today: 'Santa has read enough photos for today. Please type the list.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
 
@@ -48,14 +48,13 @@ function draw(now: number) {
 async function start() {
   view(family().view); body.toggleAttribute('data-captions', family().captions)
   const open = call<{ open: boolean; ready: Record<string, boolean> }>('status').catch(() => null)
-  open.then((s) => { if (s && !s.open) screen('gate') })
+  screen('gate') // the code is asked for on every visit
   try {
     santa = await Santa.load(canvas, '/assets/santa/', (f) => { $('track').style.width = `${Math.round(f * 100)}%` }); actor = new Performance(santa); sizeUp(); actor.props.setChild(family().name || 'You'); actor.mood = 'happy'; body.dataset.lit = ''; requestAnimationFrame(draw)
   } catch (e) { console.error(e); $('progress').textContent = 'This device could not show Santa. Try a newer browser.'; return }
-  const s = await open; if (!s) { screen('ready'); $('ready-error').textContent = SAY.offline; return }
-  if (entered) void comeIn(); else if (s.open) ready()
+  if (entered) void comeIn(); else if (!(await open) && !entered) $('gate-error').textContent = SAY.offline
 }
-function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly?v=2').then((j) => j.takes); takes.catch(() => { takes = null }) }
+function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly?v=3').then((j) => j.takes); takes.catch(() => { takes = null }) }
 
 /** The right code: the bell rings, the doors swing open, and there he is. */
 async function comeIn() {

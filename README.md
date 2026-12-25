@@ -45,9 +45,9 @@ gcloud run deploy santa --source . --allow-unauthenticated --set-secrets ANTHROP
 
 There is no database. These limits work together:
 
-- **Family code.** Nothing that costs money runs without it. A signed cookie remembers each device for 60 days. Changing `FAMILY_CODE` signs everyone out.
+- **Family code.** Nothing that costs money runs without it. It is asked for on every visit; a signed cookie lasts until the browser closes, three hours at most. Wrong guesses are slowed down. Changing `FAMILY_CODE` signs everyone out.
 - **A dollar limit on every call,** `CALL_BUDGET_CENTS` (150 = $1.50), enforced by Anthropic on Claude usage. Santa says goodbye when it is reached.
-- **A daily limit,** `CALLS_PER_DAY` (25), counted from Anthropic's own list of sessions.
+- **A daily limit,** `CALLS_PER_DAY` (25), counted from Anthropic's own list of sessions, and a separate one for reading wish lists from photos, `PHOTOS_PER_DAY` (20).
 - **A time limit,** `CALL_MINUTES` (20).
 - Short-lived signed tokens for each call, and simple request limits.
 
