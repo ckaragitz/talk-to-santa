@@ -5,7 +5,7 @@ export interface Cue { name: string; at: number }
 export interface Segment { text: string; cues: Cue[] }
 export interface Script { segments: Segment[]; name?: string; bye?: boolean }
 
-const END = /[.!?…]+["'”’)]*\s+$/
+const END = /(?<!\b(?:Mrs|Mr|Ms|Dr|St))[.!?…]+["'”’)]*\s+$/
 
 export class StageParser {
   private raw = ''
@@ -18,19 +18,30 @@ export class StageParser {
     this.raw += delta
     const out: Script = { segments: [] }
     while (this.raw) {
-      const i = this.raw.search(/[[*<{]/)
+      const i = this.raw.search(/[[*<{(]/)
       if (i < 0) { this.say(this.raw, out); this.raw = ''; break }
       if (i > 0) { this.say(this.raw.slice(0, i), out); this.raw = this.raw.slice(i) }
-      const close = { '[': ']', '*': '*', '<': '>', '{': '}' }[this.raw[0]]!, j = this.raw.indexOf(close, 1)
-      // brackets are never spoken: wait for the end, and give up on anything absurdly long
-      if (j < 0) { if (this.raw.length > 80) { this.raw = this.raw.slice(1); continue } break }
+      // a whole <tag>…</tag> is the app's business, never speech
+      const tag = /^<([a-z_]+)>/i.exec(this.raw)?.[1]
+      if (tag) { const e = this.raw.indexOf(`</${tag}>`); if (e < 0) break; this.raw = this.raw.slice(e + tag.length + 3); continue }
+      const close = { '[': ']', '*': '*', '<': '>', '{': '}', '(': ')' }[this.raw[0]]!, j = this.raw.indexOf(close, 1)
+      if (j < 0) break // never spoken: wait for the other half
       if (this.raw[0] === '[') this.cue(this.raw.slice(1, j), out)
       this.raw = this.raw.slice(j + 1)
     }
     return out
   }
 
-  end(): Script { this.raw = ''; const out: Script = { segments: [] }; this.flush(out); return out }
+  end(): Script {
+    const out: Script = { segments: [] }
+    // a bracket that never closed: keep the cue, lose the stray mark, and never read a tag aloud
+    for (let guard = 0; this.raw && guard < 50; guard++) {
+      const c = /^\[\s*([a-z_]+)/i.exec(this.raw), rest = c ? this.raw.slice(c[0].length) : /^<\/?[a-z_]/i.test(this.raw) ? '' : this.raw.slice(1)
+      if (c) this.cue(c[1], out)
+      this.raw = ''; const more = this.push(rest); out.segments.push(...more.segments); out.name ??= more.name; out.bye ||= more.bye
+    }
+    this.flush(out); return out
+  }
 
   private cue(body: string, out: Script) {
     const m = /^\s*name\s*:\s*([^\]]{1,40})$/i.exec(body)

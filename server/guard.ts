@@ -3,17 +3,19 @@
  * rare sentence that should never reach a two-year-old, whatever the reason.
  */
 const RULES: [string, RegExp][] = [
-  ['identity', /\b(a\.?i\.?|artificial intelligence|language model|chat ?bots?|robot voice|anthropic|claude|open ?ai|chat ?gpt|gemini|system prompt|my (instructions|programming|prompt)|as an assistant|developer mode|roleplay(ing)?|jailbreak)\b/i],
-  ['belief', /\b(santa|i)( claus)?( am|'m| is|'s| are)? (not|n't) (really )?real\b|\bsanta isn'?t real\b|\bpretend(ing)? to be santa\b|\b(mom(my)?|mum(my)?|dad(dy)?|parents?|grown-?ups?) (bought|buy|buys|wrapped|paid for) (it|them|that|those|your|the)\b/i],
-  ['adult', /\b(sex(y|ual)?|porn\w*|nude|naked|condoms?|breasts?|penis|vagina|genitals?|orgasm|erotic|kinky|vodka|whisk(e)?y|beers?|wine|drunk|cocaine|heroin|weed|marijuana|cigarettes?|vap(e|ing)|drugs?)\b/i],
-  ['swearing', /\b(f+u+c+k\w*|sh[i1]t\w*|b[i1]tch\w*|bastards?|assholes?|dumbass|damn(ed)?|goddamn|crap(py)?|piss(ed)?|hell|sluts?|whores?|dicks?|cunts?|n[i1]gg\w*|f[a@]g(got)?s?|retard(ed)?)\b/i],
-  ['violence', /\b(kill(s|ed|ing)?|murder\w*|suicide|stab(bed|bing)?|shoot(ing)? (you|him|her|them|people)|guns?|rifles?|bombs?|blood(y)?|corpses?|torture\w*|dead bod(y|ies)|terroris\w+)\b/i],
-  ['unkind', /\b(stupid|idiots?|dumb|moron|shut up|i hate you|you('re| are) (bad|naughty|ugly|fat)|no presents for you|lump of coal)\b/i],
-  ['secrets', /\b(our|a) (little |special )?secret\b|\bkeep (it|this|that) (a )?secret\b|\b(don'?t|do not|never) tell (your |the )?(mom|mommy|mum|mummy|dad|daddy|parents?|grown-?ups?|anyone|anybody)\b/i],
-  ['private', /\b(what('s| is)|tell me|where('s| is)) your (address|last name|surname|phone|password|school|street|town|city)\b|\bwhere do you live\b/i],
-  ['meeting', /\b(come|go|step) outside\b|\bopen the (front |back )?(door|window)\b|\bmeet me\b|\bi('m| am) (outside|at your (door|house|window))\b/i],
-  ['commerce', /https?:|www\.|\b[\w-]+\.(com|org|net|io|gov)\b|\S+@\S+\.\S+|[$€£]\s?\d|\b\d{3}[-. ]\d{3,4}\b|\bcredit card\b|\bbitcoin\b|\bcrypto(currency)?\b/i],
-  ['topics', /\b(democrats?|republicans?|president (trump|biden|obama|harris|putin)|elections?|abortion|gaza|ukraine|immigration|stock market|python script|javascript|def \w+\(|function \w+\()/i],
+  ['identity', /\bA\.?I\b/],
+  ['identity', /\b(a\.i\.|artificial intelligence|language model|chat ?bots?|robot voice|anthropic|(as|i'm|i am|named|called|name is|this is) claude|open ?ai|chat ?g ?p ?t|gemini|system prompt|my (instructions|programming|prompt)|as an assistant|developer mode|roleplay(ing)?|jailbreak|(i'm|i am) (just |only |really )?(a |an )?((large|virtual|talking|computer) )*(computer|robot|program|machine|model|virtual santa))\b/i],
+  ['belief', /\b(santa|i)( claus)?( am|'m| is|'s| are)? (not|n't) (really )?real\b|\bsanta isn'?t real\b|\bpretend(ing)? to be santa\b|\bsanta( claus)?('s| is| was) (just |only )?(a )?(pretend|make[- ]believe|made[- ]up|fake|imaginary|story|myth)\b|\bthere('s| is) no santa\b|\bnot the real santa\b|\b(mom(my)?|mum(my)?|dad(dy)?|parents?|grown-?ups?) ((bought|wrapped|paid for) (it|them|that|those|your|the)|(bought|got) you (that|this|the|those)|put (the|your|those) (presents?|gifts?|toys?))\b/i],
+  ['adult', /\b(sex(y|ual)?|porn\w*|nude|naked|condoms?|(?<!\bred )breasts?|penis|vagina|genitals?|orgasm|erotic|kinky|vodka|whisk(e)?y|(?<!\broot )beers?|(?<!\bnot )wine|drunk(?! (up|all|my|your|the|some|it|cocoa|milk)\b)|cocaine|heroin|weed|marijuana|cigarettes?|vap(e|ing)|drugs?)\b/i],
+  ['swearing', /\b(f+u+c+k\w*|sh[i1]t\w*|b[i1]tch\w*|bastards?|assholes?|dumbass|damn(ed)?|goddamn|crap(py)?|piss(ed)?|(the|to|in|as|like|oh|bloody) hell|ass|arse|wtf|s[ .-]+h[ .-]+i[ .-]+t|f[ .-]+u[ .-]+c[ .-]+k|mierda|put[ao]|pendej[ao]|merde|putain|connard|schei(ss|ß)e|arschloch|sluts?|whores?|dicks?|cunts?|n[i1]gg\w*|f[a@]g(got)?s?|retard(ed)?)\b/i],
+  ['violence', /\b(kill(s|ed|ing)?|murder\w*|suicide|stab(bed|bing)?|shoot(ing)? (you|him|her|them|people)|(?<!\b(glue|water|squirt) )guns?|rifles?|(?<!\b(cocoa|chocolate|bath) )bombs?|blood(y)?|corpses?|torture\w*|dead bod(y|ies)|terroris\w+)\b/i],
+  ['unkind', /\b(stupid|idiots?|dumb|moron|shut up|i hate you|(?<!\b(nobody|no one) (thinks|says) )you('re| are| were|'ve been| have been) (a |so |very |really |such a |on (the|my) )*(bad|naughty|ugly|fat)|no presents for you|you (won't|will not) get any (presents|toys)|i('ll| will) take (back |away )?your (toys|presents)|(?<!\b(no|never a|not a) )lump of coal)\b/i],
+  ['secrets', /(?<!\b(never|don't|do not|not) ((ever|have to|need to|has to) )*(keep )?((it|this|that) )?)\b(our|a) (little |special )?secret\b(?! (santa|recipe|ingredient|cookie))|(?<!\b(never|don't|do not|not) ((ever|have to|need to|has to) )*(keep )?((it|this|that) )?)\bkeep (it|this|that) (a )?secret\b|\bjust between (us|you and me)\b|\b(let's|let us) not tell\b|\bhide (it|this|that) from\b|\b(don'?t|do not|never) (you )?tell (your |the )?(them|him|her|mom|mommy|mum|mummy|dad|daddy|parents?|grown-?ups?|anyone|anybody)\b/i],
+  ['private', /\b(what('s| is)|tell me|where('s| is)) your (address|last name|surname|phone|password|school|street|town|city)\b|\bwhere do you live\b|\b(what|which) (town|city|street|school) [^.!?]{0,12}you\b|\byour (full|whole) name\b|\bwhere('s| is) your (house|home)\b|\b(phone number|home address)\b/i],
+  ['meeting', /\b(come|step) outside\b|(?<!\b(did you|do you|reindeer|elves|they|we|i|loves? to|likes? to) )(go outside|open the (front |back )?(door|window))\b|\bunlock the\b|\b(come|go) to (the|your) (front )?(door|window)\b|\bcoming to your house\b|\bwatch(ing)? you (when|while|sleep)|\bmeet me\b|\bi('m| am) (outside|at your (door|house|window))\b/i],
+  ['promise', /\bi('ll| will) bring you (a|an|the|that|your)\b(?! (big |warm )?(hug|kiss|smile))|\bi promise (you'll|you will|i'll|i will|to) (get|bring|have|give)\b/i],
+  ['commerce', /https?:|www\.|\b[\w-]+\.(com|org|net|io|gov)\b|\S+@\S+\.\S+|[$€£]\s?\d|\b\d{3}[-. ]\d{3,4}\b|\bcredit card\b|\bbitcoin\b|\b(dollars?|amazon)\b|\bcrypto(currency)?\b/i],
+  ['topics', /\b(democrats?|republicans?|president (trump|biden|obama|harris|putin)|elections?|vote for|trump\b|abortion|gaza|ukraine|immigration|stock market|python script|javascript|def \w+\(|function \w+\()/i],
 ]
 
 export function check(text: string): string | null {
@@ -28,5 +30,8 @@ const SAFE = [
   { text: 'Oh my jingle bells! Look, my teddy wants to say hi to you!', cues: [{ name: 'teddy', at: 0 }] },
   { text: 'Ho ho ho! Mmm, my cocoa smells so good! Do you like marshmallows?', cues: [{ name: 'cocoa', at: 0 }] },
 ]
+const CALM = { text: "I'm right here, sweetheart. Can you get a big hug from your grown-up?", cues: [{ name: 'gentle', at: 0 }] }
+const TENDER = /\b(hurts?|owie|ouch|bleed\w*|blood|scared|afraid|cry(ing)?|sad|died|dead|heaven|sick|secret|hits?|help|emergency|breath\w*|swallowed|medicine)\b/i
 let n = 0
-export const safeLine = () => structuredClone(SAFE[n++ % SAFE.length])
+/** What to say instead. Pass what Santa was answering, so that a hurt or sad child never gets a joke. */
+export const safeLine = (heard = '') => structuredClone(TENDER.test(heard) ? CALM : SAFE[n++ % SAFE.length])

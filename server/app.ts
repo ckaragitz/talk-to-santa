@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { claude, interrupt, reply, startCall } from './brain.ts'
 import { codeMatches, config, limited, sign, verify } from './config.ts'
-import { opening, readChild, turn, type Heard } from './context.ts'
+import { opening, plain, readChild, turn, type Heard } from './context.ts'
 import { earsToken, jollyTakes, speak, voiceId, type Chunk } from './voice.ts'
 
 const COOKIE = 'santa_family', DAYS = 60
@@ -47,7 +47,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
     const b = await body(r, 12_000), call = verify<{ sid: string }>('call', b.token); if (!call) return fail(401, 'call_over')
     let text: string
     if (b.hello) { const h = verify<{ sid: string; text: string }>('hello', b.hello); if (!h || h.sid !== call.sid) return fail(400, 'bad_request'); text = h.text }
-    else { const h = b.heard as Heard; if (!h || !['said', 'babble', 'quiet', 'note', 'ending'].includes(h.kind) || ((h.kind === 'said' || h.kind === 'note') && !String(h.text ?? '').trim())) return fail(400, 'bad_request'); text = turn(h) }
+    else { const h = b.heard as Heard; if (!h || !['said', 'babble', 'quiet', 'note', 'ending'].includes(h.kind) || ((h.kind === 'said' || h.kind === 'note') && !plain(h.text))) return fail(400, 'bad_request'); text = turn(h) }
     if (limited('say:' + call.sid, 24, 60)) return fail(429, 'slow_down')
     return perform(call.sid, text, r.signal, !!b.interrupted, !!b.takes)
   },

@@ -28,7 +28,7 @@ test('each call carries a hard dollar limit and a known agent', async () => { aw
 test('a daily limit without a database', async () => { w.callsToday = 25; const r = await post('call', {}); assert.equal(r.status, 429); assert.equal((await r.json() as any).error, 'enough_calls_today'); assert.equal(w.seen.created.length, 0) })
 test('Santa greets the child by name, laughing first', async () => {
   const c = await ring({ name: 'lily', brought: ['a red train'], wished: ['a pony'] }), out = await lines(await post('say', { token: c.token, hello: c.hello, takes: true })), sent = w.seen.sent[0].events[0].content[0].text
-  assert.match(sent, /Lily[\s\S]*red train[\s\S]*do not promise\): a pony/); assert.equal(out[0].t, 'seg'); assert.equal(out[0].take, 'ho'); assert.deepEqual(out[0].cues, [{ name: 'wave', at: 0 }]); assert.equal(out.at(-1).t, 'done')
+  assert.match(sent, /Lily[\s\S]*red train[\s\S]*do not promise\): "a pony"/); assert.equal(out[0].t, 'seg'); assert.equal(out[0].take, 'ho'); assert.deepEqual(out[0].cues, [{ name: 'wave', at: 0 }]); assert.equal(out.at(-1).t, 'done')
   assert.ok(out.some((l) => l.t === 'pcm' && l.c.length === l.s.length)); assert.equal(w.seen.tts[0].voice, 'v_santa'); assert.ok(w.seen.tts[0].voice_settings.speed < 1); assert.ok(!w.seen.tts.some((t) => /\[wave|\[curious/.test(t.text)))
   const order = out.filter((l) => 'i' in l).map((l) => l.i); assert.deepEqual(order, [...order].sort((a, b) => a - b))
 })

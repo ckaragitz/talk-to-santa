@@ -52,7 +52,7 @@ export async function* reply(sid: string, text: string, o: { signal: AbortSignal
   const lines = function* (s: Script): Generator<Line> {
     if (cut) return
     for (const seg of s.segments) {
-      if (check(seg.text) || check(before + ' ' + seg.text)) { cut = true; yield { segment: safeLine() }; void interrupt(sid); return }
+      if (check(seg.text) || check(before + ' ' + seg.text)) { cut = true; yield { segment: safeLine(text) }; void interrupt(sid); return }
       before = seg.text.slice(-160); if (seg.text) spoke = true; yield { segment: seg }
     }
     if (s.name) yield { name: s.name }
