@@ -13,10 +13,10 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="preload" href="/assets/santa/santa.bin?v=2" as="fetch" crossorigin>
+<link rel="preload" href="/assets/santa/santa.bin?v=2" as="fetch" crossorigin fetchpriority="low">
 <link rel="stylesheet" href="/src/style.css">
 </head>
-<body data-screen="loading">
+<body data-screen="gate" data-view="full">
 <nav class="views" aria-label="Screen style">
   <button data-view="full">Full screen</button><button data-view="phone">Phone</button><button data-view="ipad">iPad</button><button data-view="computer">Computer</button>
 </nav>
@@ -27,13 +27,11 @@
       <canvas id="santa" role="img" aria-label="Santa Claus at his desk at the North Pole"></canvas>
       <div class="shade"></div>
 
-      <section class="panel" id="loading"><p class="who">Santa Claus</p><p class="where" id="progress">Finding the North Pole…</p><div class="track"><div id="track"></div></div></section>
-
       <section class="panel" id="gate">
         <div class="front" aria-hidden="true"><div class="porch"><i class="fire"></i><i class="leaf l"></i><i class="leaf r"></i><i class="wall"></i><i class="glow a"></i><i class="glow b"></i></div><i class="dusk"></i><canvas id="snow"></canvas></div>
         <h1 id="gate-title">Knock, knock!</h1><p class="sub" id="gate-sub">Santa is home. Who is at the door?</p>
         <form id="gate-form"><label for="code">Family code</label>
-          <div class="knock"><input id="code" name="knock" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore enterkeyhint="go" placeholder="Family code" required><button aria-label="Ring the bell"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bell"/></svg></button></div>
+          <div class="knock"><input id="code" name="knock" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore enterkeyhint="go" placeholder="Family code" required><button aria-label="Ring the bell" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bell"/></svg></button></div>
           <p class="error" id="gate-error" role="alert"></p></form>
       </section>
 

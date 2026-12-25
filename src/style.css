@@ -29,7 +29,7 @@ body:not([data-view=full]) .views, body[data-roomy]:not([data-screen=live]):not(
 [data-screen=live]:not([data-chrome]) .shade { opacity: .25 }
 [data-screen=gate] .shade { opacity: 0 }
 .panel, #live { position: absolute; inset: 0; display: none; padding: calc(env(safe-area-inset-top) + 9cqh) 24px calc(env(safe-area-inset-bottom) + 7cqh); flex-direction: column; align-items: center; text-align: center }
-[data-screen=loading] #loading, [data-screen=gate] #gate, [data-screen=ready] #ready, [data-screen=ringing] #ringing, [data-screen=ended] #ended { display: flex } [data-screen=live] #live { display: block; padding: 0 }
+[data-screen=gate] #gate, [data-screen=ready] #ready, [data-screen=ringing] #ringing, [data-screen=ended] #ended { display: flex } [data-screen=live] #live { display: block; padding: 0 }
 .who { font-size: clamp(30px, 6.2cqmin, 46px); font-weight: 650; letter-spacing: -.015em; line-height: 1.1; text-wrap: balance; text-shadow: 0 1px 14px rgb(0 0 0 / .45) }
 .where { margin-top: 6px; font-size: 18px; color: rgb(255 255 255 / .86); text-shadow: 0 1px 10px rgb(0 0 0 / .5); font-variant-numeric: tabular-nums }
 .stack { margin-top: auto; display: grid; gap: 12px; width: min(100%, 320px) }
@@ -37,7 +37,6 @@ body:not([data-view=full]) .views, body[data-roomy]:not([data-screen=live]):not(
 .green { background: var(--green); color: #04240d } .red { background: var(--red) } .clear { background: rgb(58 30 22 / .58); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px) }
 .hint { margin-top: 16px; font-size: clamp(12px, 3.8cqw, 15px); line-height: 1.4; color: rgb(255 255 255 / .85); text-shadow: 0 1px 8px rgb(0 0 0 / .7); text-wrap: balance }
 .error { max-width: 38ch; font-size: 15px; line-height: 1.4; color: #ffd3cb; text-wrap: balance } .error:empty, .note:empty { display: none } #ready .error { margin-top: 12px; padding: 10px 16px; border-radius: 14px; background: rgb(80 14 8 / .8) }
-.track { margin-top: auto; width: min(60%, 220px); height: 5px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / .2) } #track { height: 100%; width: 0; background: #fff; border-radius: 3px }
 
 /* Santa's front door. Everything is measured in --u, one unit of the drawing (the door is two wide); it always covers the screen. */
 @font-face { font-family: 'Berkshire Swash'; src: url('/assets/fonts/berkshire-swash.woff2') format('woff2'); font-display: swap }

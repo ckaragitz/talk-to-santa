@@ -63,7 +63,7 @@ const SAFE = [
   { text: 'Ho ho ho! My teddy wants to say hi to everybody!', cues: [{ name: 'teddy', at: 0 }] },
   { text: 'Ho ho ho! My cocoa has so many marshmallows!', cues: [{ name: 'cocoa', at: 0 }] },
 ]
-const HELLO = { text: 'Merry Christmas, everybody! Wave, wave, wave!', cues: wave }, BYE = { text: 'Merry Christmas, everybody! Bye bye!', cues: wave }
+const HELLO = { text: 'Merry Christmas, everybody! Hello from the North Pole!', cues: wave }, BYE = { text: 'Merry Christmas, everybody! Bye bye!', cues: wave }
 const URGENT = { text: 'Please call your local emergency number right now. They will help you.', cues: gentle }
 const TOLD = { text: 'You did nothing wrong. Please tell a grown-up you trust right now. They will help you.', cues: gentle }
 const CALM = { text: "It's okay. Go and tell a grown-up. They can help you.", cues: gentle }

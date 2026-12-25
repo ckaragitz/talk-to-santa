@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Asset } from './asset.ts'
+import type { Asset, Pace } from './asset.ts'
 import { NOISE } from './glsl.ts'
 import { MAX_BONES } from './strands.ts'
 
@@ -119,6 +119,15 @@ export class Stage {
   }
 
   get background() { return this.bg.uniforms }
+
+  /** Have every shader ready before the first picture. Browsers do this beside the page if they are asked early, but freeze it if the picture is asked for first. */
+  async warm(pace: Pace) {
+    const r = this.renderer, was = this.quad.material, on = r.getRenderTarget()
+    const get = async (s: THREE.Scene, c: THREE.Camera, t: THREE.WebGLRenderTarget | null) => { r.setRenderTarget(t); const done = r.compileAsync(s, c); r.setRenderTarget(on); await Promise.race([done, new Promise((f) => setTimeout(f, 6000))]); await pace() }
+    await get(this.shadowScene, this.shadowCam, this.shadowRT); await get(this.scene, this.camera, this.target); await get(this.farScene, this.camera, this.far[0])
+    for (const [m, t] of [[this.down, this.blooms[0]], [this.post, null]] as const) { this.quad.material = m; await get(this.quadScene, this.quadCam, t) }
+    this.quad.material = was
+  }
 
   render(time: number) {
     const r = this.renderer, u = this.u

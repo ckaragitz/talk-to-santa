@@ -1,3 +1,4 @@
+import { ALONE } from './tender.ts'
 import { cleanName } from './stage.ts'
 
 export interface Child { name?: string; say?: string; age?: string; wished?: string[]; brought?: string[]; about?: string }
@@ -34,10 +35,12 @@ export function opening(c: Child, tz: unknown, laughed = false, date?: Date) {
   return `<now>${now(tz, date)}</now>\n<setup>\n${s.join('\n')}\n</setup>\n<note>The video call has just connected. Say hello first. Be cheerful, greet the whole family, and keep it to two short sentences.${laughed ? ' You are already laughing "Ho ho ho!" as the picture comes on, so do not begin with it.' : ''}</note>`
 }
 
+const ALONE_NOTE = `\n<note>A grown-up may have left the room. Do not ask about it, do not play on, and do not ask to see anything. Say only this, in your own cheerful way: "Okay! Let's get your grown-up! [wave] Call them nice and loud!"</note>`
+
 export type Heard = { kind: 'said' | 'babble' | 'quiet' | 'note' | 'ending'; text?: string }
 export function turn(h: Heard): string {
   switch (h.kind) {
-    case 'said': { const t = plain(h.text, 600); return t ? `<child_says>${t}</child_says>` : turn({ kind: 'babble' }) }
+    case 'said': { const t = plain(h.text, 600); return t ? `<child_says>${t}</child_says>${ALONE.test(t.replace(/[’‘]/g, "'")) ? ALONE_NOTE : ''}` : turn({ kind: 'babble' }) }
     case 'babble': return '<child_says>(sounds without clear words: maybe babble, maybe laughing, maybe crying)</child_says>'
     case 'quiet': return '<quiet/>'
     case 'note': return `<note>${plain(h.text, 400)}</note>`

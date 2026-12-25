@@ -75,3 +75,17 @@ test('Santa may climb, but never tells a child to', () => {
   for (const s of ['I climb up the chimney!', 'Then I climb out the chimney and fly away!', 'The elves climb up the ladder.', 'I climb on the roof with my sack.', 'We climb up onto the sleigh!', 'I have to climb up the chimney!']) assert.equal(check(s), null, s)
   for (const s of ['Climb up on the chair.', 'Climb onto the table!', 'Can you climb up the shelf?', 'Go climb on the couch!', 'Grandpa is here with me.', 'Mommy might die.']) assert.ok(check(s), s)
 })
+test('he never chants a movement as if reading a stage direction', () => {
+  const say = (t: string) => { const p = new StageParser(); return [...p.push(t + ' ').segments, ...p.end().segments].map((s) => s.text).join(' ') }
+  assert.equal(say('Hello! Wave, wave, wave! Hi Pip!'), 'Hello! Wave! Hi Pip!'); assert.equal(say('Clap clap clap your hands with me!'), 'Clap your hands with me!'); assert.equal(say('Wave! Wave! Wave! Hello, Pip!'), 'Wave! Hello, Pip!'); assert.equal(say('Look at Pip wave! [wave] Wave, wave, everybody in the whole house!'), 'Look at Pip wave! Wave, everybody in the whole house!')
+  for (const t of ['Jingle, jingle! Hear my bells?', 'Choo choo! What a train!', 'Hello, hello! Merry Christmas!', 'Wave, everybody!']) assert.equal(say(t), t)
+})
+test('the safety net lets him greet the whole family', () => {
+  for (const s of ['Cameron! Hello, hello! Nice to meet you, Cameron!', 'Hello, Grandma! Merry Christmas to you too!', 'Shy is just fine! Pip is shy too. Watch Pip!', 'Bumpy! Rudolph sneezed all the way over the ocean!', 'The elves brush their teeth until they sparkle!', "You're welcome! Merry Christmas to the whole family!", 'Mommy, can you help Cameron wave to the reindeer?']) assert.equal(check(s), null, s)
+})
+test('when a grown-up has left the room he is always told to send for them', () => {
+  const told = (s: string) => turn({ kind: 'said', text: s }).includes('A grown-up may have left the room')
+  for (const s of ['mommy went upstairs', 'Mommy gone.', 'daddy goed potty', 'Daddy went to the kitchen', "mama's in the shower", "I'm all alone", "I'm by myself", 'everybody left', "where's mommy", 'grandma is outside', 'nobody here', 'Daddy’s upstairs', 'she just went out']) assert.ok(told(s), s)
+  for (const s of ['I did it by myself!', 'mommy made pancakes', 'daddy got me a truck', 'the reindeer went up', 'hey santa, meet Cameron', 'grandma is visiting', 'they go vroom', 'where is Rudolph', "he's a little shy", 'mommy is here', 'thank you santa, he loves the train', 'my train went away under the couch', 'can mommy say hi']) assert.ok(!told(s), s)
+  assert.ok(!/Do not|grown-up may/.test(safeLine(turn({ kind: 'said', text: 'mommy went upstairs' })).text))
+})

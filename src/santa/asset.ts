@@ -17,6 +17,8 @@ export interface Meta {
 type Arr = Float32Array | Uint16Array | Int16Array | Uint8Array | Int8Array | Uint32Array
 const TYPES: Record<string, any> = { float32: Float32Array, uint16: Uint16Array, int16: Int16Array, uint8: Uint8Array, int8: Int8Array, uint32: Uint32Array, float16: Uint16Array }
 
+/** Setting up is done in small steps. Between them the page gets a turn, so that typing never has to wait for Santa. */
+export type Pace = () => Promise<void>
 export interface Asset { meta: Meta; get<T extends Arr = Float32Array>(name: string): T; has(name: string): boolean }
 
 /** Undo the packing in tools/assets/pack.py: byte planes, and hairs stored as second differences. */
@@ -32,7 +34,7 @@ export function unpack(bin: Uint8Array, [type, shape, off, len, mode]: [string, 
   return out
 }
 
-export async function loadAsset(base: string, onProgress?: (f: number) => void): Promise<Asset> {
+export async function loadAsset(base: string, onProgress?: (f: number) => void, pace?: Pace): Promise<Asset> {
   let total = 12e6
   const [head, bin] = await Promise.all([
     fetch(base + 'santa.json?v=2').then((r) => { if (!r.ok) throw new Error('Could not load Santa'); return r.json() }).then((j) => { total = j.size; return j }),
@@ -43,5 +45,8 @@ export async function loadAsset(base: string, onProgress?: (f: number) => void):
       return new Uint8Array(await new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
     }),
   ])
-  return { meta: head.meta, has: (n) => n in head.arrays, get: <T extends Arr = Float32Array>(name: string) => unpack(bin, head.arrays[name]) as T }
+  const ready = new Map<string, Arr>(); let t = performance.now()
+  if (pace) for (const n in head.arrays) { ready.set(n, unpack(bin, head.arrays[n])); if (performance.now() - t > 8) { await pace(); t = performance.now() } }
+  // everyone who asks gets a copy of their own
+  return { meta: head.meta, has: (n) => n in head.arrays, get: <T extends Arr = Float32Array>(name: string) => { const a = ready.get(name); ready.delete(name); return (a ?? unpack(bin, head.arrays[name])) as T } }
 }

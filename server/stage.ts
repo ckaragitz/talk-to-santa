@@ -5,6 +5,9 @@ export interface Cue { name: string; at: number }
 export interface Segment { text: string; cues: Cue[] }
 export interface Script { segments: Segment[]; name?: string; bye?: boolean }
 
+/** "Wave, wave, wave!" sounds like a stage direction read aloud. Once is enough. */
+const CHANT = /\b(wave|waving|clap|clapping|dance|dancing|jump|jumping|nod|laugh)\b(?:[,.!…]*\s+\1\b)+/gi, MOVES = /^(wave|waving|clap|clapping|dance|dancing|jump|jumping|nod|laugh)\b(?:[.!…]+\s*|$)/i
+
 const END = /(?<!\b(?:Mrs|Mr|Ms|Dr|St))[.!?…]+["'”’)]*\s+$/
 
 export class StageParser {
@@ -12,6 +15,7 @@ export class StageParser {
   private text = ''
   private cues: Cue[] = []
   private first = true
+  private last = ''
 
   /** Feed streamed text; returns whatever became complete. */
   push(delta: string): Script {
@@ -62,7 +66,9 @@ export class StageParser {
   }
 
   private flush(out: Script) {
-    const text = this.text.trim()
+    let text = this.text.trim().replace(CHANT, '$1')
+    const again = MOVES.exec(text)?.[1].toLowerCase(); if (again && again === this.last) text = text.slice(MOVES.exec(text)![0].length)
+    if (text) this.last = /([a-z]+)[^a-z]*$/i.exec(text)?.[1].toLowerCase() ?? ''
     if (/[\p{L}\p{N}]/u.test(text)) { out.segments.push({ text, cues: this.cues.map((c) => ({ name: c.name, at: Math.min(c.at, text.length) })) }); this.first = false }
     else if (this.cues.length) out.segments.push({ text: '', cues: this.cues.map((c) => ({ name: c.name, at: 0 })) })
     this.text = ''; this.cues = []

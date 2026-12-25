@@ -192,7 +192,7 @@ export class Performance {
   private hatS = [0, 1, 2].map((i) => [new Under(26 - i * 5, 2.6 - i * 0.5), new Under(26 - i * 5, 2.6 - i * 0.5)]); private jig = [new Under(120, 5.5), new Under(150, 6)]; private beardS = [new Under(60, 7), new Under(60, 7)]; private last: V3 = [0, 0, 0]
   private beat = 0; private nextChat = 0; private nextIdle = 6; private lastIdle = ''; private quiet = 0; private held = 0; private headTurn = [0, 0]; private nodAt = 1; private laughPhase = 0
 
-  constructor(readonly santa: Santa) { this.props = new Props(santa); this.elves = new Elves(santa); for (const n in santa.head.weights) this.face[n] = new Spring(11) }
+  constructor(readonly santa: Santa, props = new Props(santa), elves = new Elves(santa)) { this.props = props; this.elves = elves; for (const n in santa.head.weights) this.face[n] = new Spring(11) }
 
   // ---- used by clips
   wiggle(s: 'Left' | 'Right', a: number) { (s === 'Left' ? this.L : this.R).tilt = a }
