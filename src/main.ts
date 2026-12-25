@@ -13,7 +13,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 type Screen = 'gate' | 'ready' | 'ringing' | 'live' | 'ended'
 const snow = new Snow($<HTMLCanvasElement>('snow')), screen = (s: Screen) => { if (body.dataset.screen !== s && s !== 'gate') settled = performance.now() + (s === 'ended' ? 2000 : 500); body.dataset.screen = s; delete body.dataset.door; if (s === 'gate') snow.start(); else snow.stop(); sizeUp() }
 const SAY: Record<string, string> = {
-  wrong_code: 'That is not the code. Give it another try!', slow_down: 'That was a lot of tries. Take a break, then try again.', offline: 'No internet connection. Check it, then try again.',
+  wrong_code: 'That is not the secret code. Give it another try!', slow_down: 'That was a lot of tries. Take a break, then try again.', offline: 'No internet connection. Check it, then try again.',
   not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_photos_today: 'Santa has read enough photos for today. Please type the list.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
