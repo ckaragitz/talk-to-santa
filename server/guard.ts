@@ -58,7 +58,7 @@ export function check(text: string): string | null {
 const wave = [{ name: 'wave', at: 0 }], gentle = [{ name: 'gentle', at: 0 }]
 // no questions here: Santa's mind never learns that this line was spoken, so it could not follow the answer
 const SAFE = [
-  { text: 'Ho ho ho! Did you hear that? The reindeer want more carrots!', cues: [{ name: 'listen', at: 0 }] },
+  { text: 'Ho ho ho! The reindeer want more carrots!', cues: [{ name: 'laugh', at: 0 }] },
   { text: 'Ho ho ho! Listen to my jingle bells, everybody!', cues: [{ name: 'bells', at: 0 }] },
   { text: 'Ho ho ho! My teddy wants to say hi to everybody!', cues: [{ name: 'teddy', at: 0 }] },
   { text: 'Ho ho ho! My cocoa has so many marshmallows!', cues: [{ name: 'cocoa', at: 0 }] },

@@ -14,7 +14,7 @@ export class Sound {
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 2.6; comp.attack.value = 0.008; comp.release.value = 0.18; const up = c.createGain(); up.gain.value = 1.25
     const room = c.createConvolver(); room.buffer = this.roomTone(); const wet = c.createGain(); wet.gain.value = 0.07; this.meter = c.createAnalyser(); this.meter.fftSize = 512
     this.bus.connect(low).connect(air).connect(comp).connect(up).connect(this.out); up.connect(room).connect(wet).connect(this.out); this.bus.connect(this.meter)
-    this.fx = c.createGain(); this.fx.gain.value = 0.5; this.fx.connect(this.out)
+    this.fx = c.createGain(); this.fx.gain.value = 0.9; this.fx.connect(this.out)
   }
   /** What is reaching the ears right now. */
   get now() { return this.ctx.currentTime - Math.min(0.25, this.ctx.outputLatency || this.ctx.baseLatency || 0) }
@@ -35,6 +35,16 @@ export class Sound {
     else if (n === 'paper') { this.noise(t, 0.26, 0.10, 3200, 0.8, 1800); this.noise(t + 0.12, 0.2, 0.06, 4600, 1) }
     else { this.noise(t, 0.09, 0.09, 3800, 2, 2600); this.noise(t + 0.1, 0.16, 0.12, 3000, 2, 5200); this.tone(1568, t + 0.24, 0.5, 0.05); this.tone(2093, t + 0.32, 0.6, 0.05) }
   }
+  /** The elves' choir: a real recording (tools/assets/elves.py), fetched ahead of the call. */
+  private song: Promise<AudioBuffer | null> | null = null; private choir: { gain: GainNode; src: AudioBufferSourceNode; until: number } | null = null
+  learn() { return (this.song ??= fetch('/assets/sounds/elves.mp3').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => this.ctx.decodeAudioData(b)).catch(() => { this.song = null; return null })) }
+  get singing() { return !!this.choir && this.ctx.currentTime < this.choir.until }
+  /** True once it is really playing. Never quieter because the microphone hears something: that would mostly be the song itself. */
+  async carol(wanted: () => boolean = () => true) {
+    const b = await this.learn(); if (!b || !wanted()) return false; if (this.singing) return true
+    const c = this.ctx, gain = c.createGain(), src = c.createBufferSource(), t = c.currentTime + 0.03; src.buffer = b; src.connect(gain).connect(this.out); src.start(t); this.choir = { gain, src, until: t + b.duration - 0.5 }; return true
+  }
+  stopCarol() { const k = this.choir; this.choir = null; if (!k) return; const t = this.ctx.currentTime; k.gain.gain.cancelScheduledValues(t); k.gain.gain.setTargetAtTime(0, t, 0.09); setTimeout(() => { try { k.src.stop() } catch { /* already over */ } k.gain.disconnect() }, 600) }
   /** "Jingle Bells" on a little music box, round and round until someone answers. */
   ring() {
     const notes: [number, number][] = [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4]], beat = 0.21; let at = this.ctx.currentTime + 0.05; const id = ++this.ringing, bell = (this.bell = this.ctx.createGain()); bell.gain.value = 0.5; bell.connect(this.out)

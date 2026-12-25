@@ -30,9 +30,11 @@ function sizeUp() {
   device.style.cssText = v === 'full' ? '' : `--w:${shape[0]}px;--h:${shape[1]}px;transform:translateY(${top / 2 - 6}px) scale(${room});`
   body.toggleAttribute('data-roomy', vw > 700 && vh > 560)
   const w = glass.clientWidth, h = glass.clientHeight; if (!santa || !w || !h || (body.dataset.screen === 'gate' && !entered && w === W && h !== H)) return // only the keyboard at the code box: he can wait
-  const dpr = Math.min(devicePixelRatio || 1, 2) * room; if (w === W && h === H && canvas.dataset.k === `${dpr}|${smooth.level}`) return
-  W = w; H = h; canvas.dataset.k = `${dpr}|${smooth.level}`; santa.stage.resize(w, h, dpr * LEVELS[smooth.level][0]); santa.setDetail(LEVELS[smooth.level][1])
+  const dpr = Math.min(devicePixelRatio || 1, 2) * room; if (w === W && h === H && canvas.dataset.k === `${dpr}|${smooth.level}`) { due = null; return }
+  // a canvas goes blank when its size changes, so this waits until just before the next picture: in between, the screen would flash black
+  due = () => { W = w; H = h; canvas.dataset.k = `${dpr}|${smooth.level}`; santa!.stage.resize(w, h, dpr * LEVELS[smooth.level][0]); santa!.setDetail(LEVELS[smooth.level][1]) }
 }
+let due: (() => void) | null = null; const fit = () => { const f = due; due = null; f?.() }
 function view(v: View) { remember({ view: v }); body.dataset.view = v; document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => { if (b !== body) b.setAttribute('aria-pressed', String(b.dataset.view === v)) }); sizeUp() }
 let frame: typeof import('./santa/framing.ts').frame
 let before = 0, lift = 1, unseen = 0 // behind the closed door a few pictures are enough to have him ready
@@ -41,7 +43,7 @@ let typed = -1e9; for (const n of ['keydown', 'input', 'pointerdown', 'focusin']
 const pace = async () => { do await new Promise<void>((f) => { const k = setTimeout(f, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(k); f() })) }); while (!entered && performance.now() - typed < 600) }
 function draw(now: number) {
   requestAnimationFrame(draw); if (!santa || !actor || document.hidden || (body.dataset.screen === 'gate' && body.dataset.door !== 'open' && (++unseen > 3 || (!entered && now - typed < 600)))) { before = now; return }
-  const gap = now - before; before = now
+  const gap = now - before; before = now; fit()
   talk?.update(!document.hidden); actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000)
   // keep the picture smooth on any device: trade fine hair and pixels for frame rate
   smooth.frame(gap)
@@ -57,7 +59,7 @@ async function start() {
     const it = await import('./santa/index.ts'); frame = it.frame; await pace()
     const he = await it.Santa.load(canvas, '/assets/santa/', (f) => { far = Math.round(f * 90); if (entered && body.dataset.screen === 'gate') coming() }, pace)
     const props = new it.Props(he); await pace(); const elves = new it.Elves(he); await pace(); const player = new it.Performance(he, props, elves); player.props.setChild(family().name || 'You'); player.mood = 'happy'; await pace()
-    santa = he; sizeUp(); await he.stage.warm(pace)
+    santa = he; sizeUp(); fit(); await he.stage.warm(pace)
     for (let n = 0; n < 45; n++) { player.update(0.033); if (n % 6 === 5) await pace() } // into his place at the desk
     for (let n = 0; n < 2; n++) { player.reachable = frame(he, W / H, player.close, 1); he.stage.render(performance.now() / 1000); await pace() } // the first pictures are the slow ones: take them while the door is shut
     far = 100; actor = player; body.dataset.lit = ''; requestAnimationFrame(draw)
@@ -85,7 +87,7 @@ $<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => {
 
 async function ring() {
   const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''; const opener = $<HTMLButtonElement>('setup-open'); opener.disabled = true; if (sheet.open) { save(); sheet.close() }
-  sound ??= new Sound(); void sound.resume(); if ('audioSession' in navigator) try { (navigator as any).audioSession.type = 'play-and-record' } catch { /* not supported */ }
+  sound ??= new Sound(); void sound.resume(); void sound.learn(); if ('audioSession' in navigator) try { (navigator as any).audioSession.type = 'play-and-record' } catch { /* not supported */ }
   // the grown-up answers the browser's questions now, so the child never sees them
   const f = family(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone; ticket = call<Ticket>('call', { child: { name: f.name, say: f.say, brought: f.brought, wished: f.wished, about: f.about }, tz, laughed: true })
   const media = async () => { const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }; try { return await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: 'user', width: { ideal: 960 } } }) } catch { try { return await navigator.mediaDevices.getUserMedia({ audio }) } catch { try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }) } catch { return null } } } }

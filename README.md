@@ -78,7 +78,7 @@ node --import tsx scripts/pretend.ts     # the whole app with stand-in words and
 | `server/` | The gate, the agent bridge, the voice, the safety check |
 | `src/call/` | Listening, speaking and turn-taking |
 | `src/santa/` | The 3D Santa: skin, hair, cloth, hands, props, elves, lip sync |
-| `tools/assets/` | The Python scripts that build his model |
+| `tools/assets/` | The Python scripts that build his model, and the song the elves sing |
 
 ## Credits
 
