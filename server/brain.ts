@@ -30,6 +30,8 @@ let ordinaryUntil = 0
 const plainModel = () => { const { speed: _, ...model } = definition().model; return model }
 const newCall = async (agent: string, environment: string, mind?: unknown, kind: Kind = 'call') => (await claude().beta.sessions.create({ agent: process.env.SANTA_COMPARE && typeof mind === 'string' && Object.hasOwn(MINDS, mind) ? { type: 'agent_with_overrides', id: agent, model: MINDS[mind] } : Date.now() < ordinaryUntil ? { type: 'agent_with_overrides', id: agent, model: plainModel() } : agent, environment_id: environment, title: kind === 'photo' ? 'Santa read a wish list' : 'Santa call', metadata: { app: APP, kind: process.env.SANTA_REHEARSAL ? 'test' : kind }, budget: { type: 'limit', max_list_cost: { amount: String(config.callCents), currency: 'USD' } } })).id
 let turnstile: Promise<unknown> = Promise.resolve()
+/** How many calls today's limit still allows, as of the last one that began. */
+export let left = 0
 /** One at a time, so that ringing on many devices at once cannot slip past the daily limit. */
 export function startCall(mind?: unknown, kind: Kind = 'call'): Promise<string | null> {
   const go = turnstile.then(async () => {
@@ -38,6 +40,7 @@ export function startCall(mind?: unknown, kind: Kind = 'call'): Promise<string |
     const id = await newCall(agent, environment, mind, kind)
     // near the limit, another copy of this server may have let someone in at the same moment: look again, and step back if so
     if (used + 10 > most && (await callsToday(agent, most + 1, kind)) > most) { await remove(id).catch(() => {}); return null }
+    if (kind === 'call') left = most - used - 1
     return id
   }); turnstile = go.catch(() => {}); return go
 }

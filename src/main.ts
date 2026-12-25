@@ -85,7 +85,7 @@ async function ring() {
     const eyes = new Eyes($<HTMLVideoElement>('cam'), () => family().sees && !!stream?.getVideoTracks().some((t) => t.enabled && t.readyState === 'live'))
     talk = new Talk(actor!, sound, { see: () => eyes.still(), words: (w, x) => { if (w === 'santa') caption(x) }, name: (n) => { remember({ name: n }); actor!.props.setChild(n) }, ended: (why) => over(why), hearing: (ok) => { deafNote = ok ? '' : stream ? 'Santa cannot hear right now. Hold the dots to whisper to him.' : 'The microphone is off. Hold the dots to whisper to Santa.'; notes() }, timing: (ms) => { (window as any).santaTimings = [...((window as any).santaTimings ?? []), ms] } })
     talk.load(await Promise.race([takes ?? [], new Promise<Take[]>((q) => setTimeout(q, 2500, []))]).catch(() => [])); takes?.then((x) => talk?.load(x)).catch(() => {}); talk.prepare(t)
-    const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true)
+    const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true); $('self').removeAttribute('data-back'); void cameras()
     $('ring-note').textContent = m?.getAudioTracks().length ? '' : 'Santa will not hear anything: the microphone is off. Allow it in the browser, then call again.'; listenFor(m)
     screen('ringing'); sound.ring(); actor!.play('wave')
   } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; knock(); screen('gate') } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
@@ -109,6 +109,23 @@ let muted = false, deafNote = ''
 function notes() { $('note').textContent = muted ? 'Santa cannot hear you. Hold the microphone to turn it back on.' : deafNote }
 function setMuted(m: boolean) { muted = m; talk?.setMuted(m); $('mute').setAttribute('aria-pressed', String(m)); $('mute').setAttribute('aria-label', m ? 'Hold to unmute' : 'Hold to mute'); notes() }
 function showCamera(on: boolean) { const v = stream?.getVideoTracks() ?? []; v.forEach((t) => { t.enabled = on }); $('self').toggleAttribute('data-off', !on || !v.length); $('video').setAttribute('aria-pressed', String(!on)); $('video').setAttribute('aria-label', !v.length ? 'No camera' : on ? 'Hold to turn the camera off' : 'Hold to turn the camera on') }
+/** Switching needs a second camera. How many there are is only known once the camera has been allowed. */
+const lenses = async () => (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'videoinput')
+async function cameras() { $('flip').hidden = !stream?.getVideoTracks().length || (await lenses()).length < 2 }
+let flipping = false
+/** Like FaceTime: the other camera, so that she can show Santa her presents. A phone can only run one at a time, so the first is let go before the second is asked for. */
+async function flip() {
+  const m = stream, was = m?.getVideoTracks()[0], p = $('self'), cam = $<HTMLVideoElement>('cam'); if (!m || !was || flipping) return
+  flipping = true; p.classList.add('turning'); const back = !p.hasAttribute('data-back'), id = was.getSettings().deviceId, size = { width: { ideal: 960 } }, get = async (video: MediaTrackConstraints) => (await navigator.mediaDevices.getUserMedia({ video: { ...size, ...video } })).getVideoTracks()[0]
+  const all = await lenses(), next = all[(all.findIndex((d) => d.deviceId === id) + 1) % (all.length || 1)]; was.onended = null; was.stop()
+  let now: MediaStreamTrack | null = null, turned = true
+  // a computer's cameras do not say which way they face: there, take the next one
+  try { now = await get({ facingMode: { exact: back ? 'environment' : 'user' } }) } catch { try { if (!next || next.deviceId === id) throw 0; now = await get({ deviceId: { exact: next.deviceId } }) } catch { turned = false; now = await get(id ? { deviceId: { exact: id } } : { facingMode: 'user' }).catch(() => null) } }
+  flipping = false; p.classList.remove('turning'); if (stream !== m) { now?.stop(); return } // hung up meanwhile
+  m.removeTrack(was); if (now) { m.addTrack(now); const way = now.getSettings().facingMode; if (turned) p.toggleAttribute('data-back', way ? way === 'environment' : back && matchMedia('(pointer: coarse)').matches) }
+  cam.srcObject = now ? m : null; void cam.play().catch(() => {}); listenFor(m); showCamera($('video').getAttribute('aria-pressed') !== 'true'); void cameras()
+}
+$('flip').addEventListener('pointerdown', (e) => { e.stopPropagation(); chrome() }); $('flip').onclick = () => void flip(); navigator.mediaDevices?.addEventListener?.('devicechange', () => void cameras())
 /** Little fingers tap everything, so the important buttons want a long press. A keyboard or switch works at once. */
 /** The finger is still down when a held button acts. Letting go must not press whatever has appeared underneath, such as "Call again". */
 let finger = false; addEventListener('click', (e) => { if ((finger || performance.now() < settled) && e.detail) { e.preventDefault(); e.stopImmediatePropagation() } }, true)

@@ -1,5 +1,9 @@
 import { call } from './net.ts'
 
+/** Words that nearly always have more coming: "I got a", "Santa, um", "my doggy and". Some end a sentence too ("yes I can!"), so a full stop settles those. */
+const MORE = new Set('a an the and or but so um uh er of my your our their got gotta gonna because if'.split(' ')), MAYBE = new Set("to in on at for with from is are am was were i we they he she can will want wanna have has get like then it's that's i'm there's he's she's".split(' '))
+export function dangling(t: string) { const w = t.toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{N}' ]/gu, ' ').trim().split(/\s+/).at(-1)!; return /(-|–|—|,|\.\.|…)\s*$/.test(t) || MORE.has(w) || (MAYBE.has(w) && !/[.!?]\s*$/.test(t)) }
+
 export interface Hearing { partial(t: string): void; eager(t: string): void; resumed(): void; final(t: string): void; state(ok: boolean): void }
 const HOST = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime'
 
@@ -28,13 +32,13 @@ export class Ears {
     if (this.shut) return
     try {
       token ??= (await call<{ ears: string }>('ears', { token: callToken })).ears; if (this.shut) return // hung up meanwhile
-      const q = new URLSearchParams({ model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'turn_prediction', end_of_turn_silence_ms: '900', eager_end_of_turn_threshold: '0.6', filter_background_audio: 'true', no_verbatim: 'true' }); for (const t of terms) q.append('keyterms', t)
+      const q = new URLSearchParams({ model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'turn_prediction', end_of_turn_silence_ms: '900', eager_end_of_turn_threshold: '0.35', filter_background_audio: 'true', no_verbatim: 'true', language_code: (navigator.language || 'en').split('-')[0].toLowerCase() }); for (const t of terms) q.append('keyterms', t)
       const ws = (this.ws = new WebSocket(`${this.url}?${q}`)); let ok = false; const slow = setTimeout(() => { if (!ok) ws.close() }, 5000)
       ws.onmessage = (e) => { let m: any; try { m = JSON.parse(e.data) } catch { return } const t = String(m.text ?? '').trim()
         switch (m.message_type) {
           case 'session_started': { ok = true; clearTimeout(slow); this.tries = 0; const r = this.rec; this.rec = null; r?.abort?.(); this.on.state(true); break } // the good ears are back
-          case 'partial_transcript': if (t) this.on.partial(t); break
-          case 'eager_end_of_turn': if (t) this.on.eager(t); break
+          case 'partial_transcript': if (t) { this.on.partial(t); if (m.turn_probability >= 0.6 && !dangling(t)) this.on.eager(t) } break
+          case 'eager_end_of_turn': if (t && !dangling(t)) this.on.eager(t); break
           case 'turn_resumed': this.on.resumed(); break
           case 'committed_transcript': case 'committed_transcript_with_timestamps': if (t) this.on.final(t); break
         } }

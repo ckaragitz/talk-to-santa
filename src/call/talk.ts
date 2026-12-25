@@ -1,6 +1,6 @@
 import type { Performance as Actor } from '../santa/performance.ts'
 import { Utterance, type Sound } from './audio.ts'
-import { Ears } from './ears.ts'
+import { dangling, Ears } from './ears.ts'
 import { call, NetError, pcm, say, type Take } from './net.ts'
 import { tender } from '../../server/tender.ts'
 
@@ -130,6 +130,9 @@ export class Talk {
   }
   /** Stop waiting for a pause: answer what we have. */
   private commit(t: Turn) { t.spec = false; this.owed = t.heard!.text!; this.on.words('child', this.owed); this.free(t); this.ears.flush() }
+  /** Half a sentence ("I got a…"), kept until the rest arrives or she has clearly stopped. */
+  private half = ''; private halfAt = 0; private halfSince = 0
+  private whole(t: string) { return this.half && performance.now() - this.halfAt < 5000 ? `${this.half.replace(/[\s.,…–—-]+$/, '')} ${t}` : t }
   private get deaf() { return !this.live || this.over || this.closing }
   private partial(t: string) {
     if (this.deaf || this.echo(t) || !(t = this.hers(t))) return
@@ -137,11 +140,14 @@ export class Talk {
     // she may talk over him, but a room full of voices must not stop him again and again
     if (this.speaking && clean(t).length >= 3 && this.ears.voiced > 0.6 && !this.bye && now - this.barged > 15_000) { this.barged = now; this.cut(this.turn!); this.actor.mode = 'listening' }
   }
-  private eager(t: string) { if (this.deaf || this.turn || this.echo(t) || !(t = this.hers(t))) return; this.begin({ heard: { kind: 'said', text: t } }, { kind: 'said', text: t }, true) }
+  private eager(t: string) { if (this.deaf || this.turn || this.echo(t) || !(t = this.hers(t))) return; t = this.whole(t); this.begin({ heard: { kind: 'said', text: t } }, { kind: 'said', text: t }, true) }
   private resumed() { const t = this.turn; if (!t?.spec || !t.heard || t.u.started) return; if (this.wanted && performance.now() - this.wanted > 2500) { this.commit(t); return } this.cut(t); this.actor.mode = 'listening' }
   private final(t: string) {
     if (this.deaf || this.echo(t) || !(t = this.hers(t))) return
-    const now = performance.now(), cur = this.turn, owed = this.owed; this.heardAt = now; this.owed = ''
+    const now = performance.now(), cur = this.turn, owed = this.owed; this.heardAt = now; this.owed = ''; t = this.whole(t)
+    // little ones stop in the middle of a sentence: give her a moment to find the rest
+    if (!owed && dangling(t) && (!cur || (cur.spec && !cur.u.started)) && (!this.half || now - this.halfSince < 4000)) { if (cur) this.cut(cur); if (!this.half) this.halfSince = now; this.half = t; this.halfAt = now; this.actor.mode = 'listening'; return }
+    this.half = ''
     if (cur?.spec && cur.heard) { if (same(cur.heard.text!, t)) { cur.spec = false; this.quiets = 0; this.on.words('child', t); this.free(cur); return } this.send({ kind: 'said', text: t }, cur.folds, cur.first); return }
     if (owed && (same(owed, t) || repeats(clean(owed), clean(t)))) return // he is already answering this
     if (this.speaking) { this.pending = `${this.pending} ${t}`.trim().slice(-300); return }
@@ -177,7 +183,8 @@ export class Talk {
       return
     }
     if (this.over || !visible) { this.since = now; return }
-    if (this.talking && now - this.talking > 8000 && now - this.heardAt < 1500 && this.latest) { this.wanted = now; this.begin({ heard: { kind: 'said', text: this.latest } }, { kind: 'said', text: this.latest }, true); this.commit(this.turn!); return } // a very long story
+    if (this.half && now - Math.max(this.halfAt, this.heardAt) > 1200) { const h = this.half; this.half = ''; this.send({ kind: 'said', text: h }); return } // that was all
+    if (this.talking && now - this.talking > 8000 && now - this.heardAt < 1500 && this.latest) { this.wanted = now; const all = this.whole(this.latest); this.half = ''; this.begin({ heard: { kind: 'said', text: all } }, { kind: 'said', text: all }, true); this.commit(this.turn!); return } // a very long story
     if (this.talking && now - this.heardAt > 4000) this.talking = 0
     if (!this.closing && now - this.started > (this.ticket!.minutes * 60 - 50) * 1000) { this.hurry(); return }
     // happy babble or crying with no words in it still deserves an answer, even if the room never goes quiet

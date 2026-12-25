@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { claude, interrupt, reply, startCall, tidy } from './brain.ts'
+import { claude, interrupt, left, reply, startCall, tidy } from './brain.ts'
 import { tender } from './tender.ts'
 import { codeMatches, codeReady, config, limited, sign, verify } from './config.ts'
 import { opening, plain, readChild, turn, type Heard } from './context.ts'
@@ -43,7 +43,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
     const b = await body(r, 60_000), child = readChild(b.child), tz = b.tz
     void voiceId(); const [sid, ears] = await Promise.all([startCall(b.mind), earsToken().catch(() => null)])
     if (!sid) return fail(429, 'enough_calls_today')
-    return json({ token: sign('call', { sid }, config.callMinutes * 60 + 60), minutes: config.callMinutes, ears, hello: sign('hello', { sid, text: opening(child, tz, !!b.laughed) }, 300) }, 200, [['set-cookie', visit()]]) // a call never outlives the visit
+    return json({ token: sign('call', { sid }, config.callMinutes * 60 + 60), minutes: config.callMinutes, left, ears, hello: sign('hello', { sid, text: opening(child, tz, !!b.laughed) }, 300) }, 200, [['set-cookie', visit()]]) // a call never outlives the visit
   },
 
   'POST ears': async (r) => { const call = verify<{ sid: string }>('call', (await body(r, 4000)).token); if (!call) return fail(401, 'call_over'); if (limited('ears:' + call.sid, 12, 1800)) return fail(429, 'slow_down'); return json({ ears: await earsToken() }) },

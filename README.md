@@ -60,7 +60,7 @@ ElevenLabs usage is not covered by the dollar limit, so set a usage limit on tha
 - What the child says is wrapped so it cannot pose as an instruction.
 - `server/guard.ts` checks every sentence before it is voiced and replaces anything that should not reach a small child.
 - Anthropic and ElevenLabs process the conversation under your accounts, and Managed Agents keeps session history until it is deleted. On Vercel a daily timer calls `/api/tidy`, which deletes this app's calls once they are a day old. On another host, call that address once a day yourself.
-- Santa can see. During a call, a small still from the camera (at most 512 pixels, no video) goes to Claude with a turn when the picture has changed, so he can cheer for a toy or a drawing. The switch on the start screen or the camera button turns this off. He is told never to remark on people, clothes or the room.
+- Santa can see. During a call, a small still from the camera (at most 512 pixels, no video) goes to Claude with a turn when the picture has changed, so he can cheer for a toy or a drawing. The switch on the start screen or the camera button turns this off. On a device with two cameras, the round arrows on her own picture flip to the other one, so she can show him her presents. He is told never to remark on people, clothes or the room.
 
 ## Work on it
 
