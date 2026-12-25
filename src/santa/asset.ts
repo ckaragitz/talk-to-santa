@@ -35,7 +35,7 @@ export function unpack(bin: Uint8Array, [type, shape, off, len, mode]: [string, 
 }
 
 /** Changes whenever the files do, so that no phone keeps an old Santa. */
-export const EDITION = '?v=3'
+export const EDITION = '?v=4'
 export async function loadAsset(base: string, onProgress?: (f: number) => void, pace?: Pace, name = 'santa'): Promise<Asset> {
   let total = 13e6
   const [head, bin] = await Promise.all([

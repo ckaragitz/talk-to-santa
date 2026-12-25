@@ -2,6 +2,8 @@
 
 A video call with Santa for a very young child. He is a real-time 3D character who listens, talks, laughs, drinks cocoa, wraps presents, rings bells, checks his Nice List, reads from a big story book, and is interrupted by elves. His mind is a [Claude Managed Agent](https://platform.claude.com/docs/en/managed-agents/overview) and his voice is ElevenLabs.
 
+Children can touch the screen, too. Every tap makes gold dust and a small bell, Santa picks up whatever is tapped on his desk, Rudolph's nose lights up under a finger, and now and then it snows right in Santa's room.
+
 ## How a call works
 
 1. A grown-up opens the site, types the North Pole secret code, and taps **Ring now**. The browser's camera and microphone questions appear now, not in front of the child.

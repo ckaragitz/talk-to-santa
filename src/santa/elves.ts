@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { cloth, fluff, type Stuff } from './cloth.ts'
 import { LIGHTS, NOISE } from './glsl.ts'
 import { headMaterial } from './head.ts'
+import { Rudolph } from './rudolph.ts'
 import type { Santa } from './santa.ts'
 
 const FLOOR = -74
@@ -104,6 +105,7 @@ export class Elves {
   private bits: Bit[] = []
   private turn = 0
   onJingle?: () => void
+  readonly rudolph: Rudolph
   constructor(private santa: Santa) {
     this.cast = ([
       { kind: 0, suit: '#17492a', trim: '#8c1420', hair: '#8a5424', tone: '1 .98 .97', iris: '#2f5b3c', freckles: 0.9, gift: '#2b559c' },
@@ -111,8 +113,9 @@ export class Elves {
       { kind: 2, suit: '#1d5349', trim: '#d9c9a6', hair: '#5b3216', tone: '.93 .88 .82', iris: '#3f5f78', freckles: 0.35, gift: '#6a3890' },
     ] as Looks[]).map((o) => new Elf(santa, o))
     for (const e of this.cast) santa.stage.farScene.add(e.root)
+    this.rudolph = new Rudolph(santa)
   }
-  get busy() { return this.bits.length > 0 }
+  get busy() { return this.bits.length > 0 || this.rudolph.here }
   private free() { for (let i = 0; i < this.cast.length; i++) { const e = this.cast[(this.turn + i) % this.cast.length]; if (!this.bits.some((b) => b.elf === e)) { this.turn = (this.turn + i + 1) % this.cast.length; return e } } return null }
   private add(dur: number, step: Bit['step'], delay = 0) { const elf = this.free(); if (elf) this.bits.push({ elf, t: -delay, dur, step }) }
 
@@ -137,7 +140,7 @@ export class Elves {
   chase(dir = Math.random() < 0.5 ? 1 : -1) { this.dash(dir, true); const z = -66, v = 96, E = this.edge(z); this.add((2 * E) / v, (t, e) => { e.root.position.set(dir * (t * v - E), FLOOR + (this.narrow ? 26 : 0), z); e.root.rotation.y = dir * Math.PI / 2; e.pose({ run: (t * v) / 44, amt: 1, wave: 0.0, carry: false, look: 0, t }) }, 0.7) }
   /** Two of them pop up on either side of him and sing, mouths and bounces on the beat of the recording. */
   sing(dur: number) {
-    for (const b of this.bits) b.elf.root.visible = false; this.bits = []
+    this.rudolph.leave(); for (const b of this.bits) b.elf.root.visible = false; this.bits = []
     for (const side of [-1, 1]) {
       const z = -24, up0 = this.narrow ? 38 : 0, x = side * Math.min(76, this.edge(z) - (this.narrow ? 26.5 : 31)), size = this.narrow ? 0.75 : 1, beat = 60 / 212
       this.add(dur, (t, e) => {
@@ -148,10 +151,14 @@ export class Elves {
     }
   }
   /** Called when Santa mentions or summons them. */
-  summon() { this.onJingle?.(); const r = Math.random(); if (r < 0.4) this.chase(); else if (r < 0.75) { this.peek(); if (Math.random() < 0.5) this.dash() } else this.dash() }
+  summon() { if (this.rudolph.here) return; this.onJingle?.(); const r = Math.random(); if (r < 0.4) this.chase(); else if (r < 0.75) { this.peek(); if (Math.random() < 0.5) this.dash() } else this.dash() }
+
+  /** The most famous reindeer of all puts his head in. The elves make room for him. */
+  reindeer(side = -1) { for (const b of this.bits) b.elf.root.visible = false; this.bits = []; this.rudolph.visit(side) }
 
   update(dt: number) {
+    this.rudolph.update(dt)
     for (const b of this.bits) { b.t += dt; b.elf.root.visible = b.t >= 0 && b.t < b.dur; if (b.elf.root.visible) b.step(b.t, b.elf) }
-    this.bits = this.bits.filter((b) => b.t < b.dur); this.santa.stage.farActive = this.bits.some((b) => b.t >= 0)
+    this.bits = this.bits.filter((b) => b.t < b.dur); this.santa.stage.farActive = this.rudolph.here || this.bits.some((b) => b.t >= 0)
   }
 }

@@ -1,7 +1,7 @@
-"""Step 8 - the elves: three real little people from ICT FaceKit scans, with young, friendly faces, pointed ears and proper hair.
+"""Step 8 - the elves (and Rudolph, see rudolph.py): three real little people from ICT FaceKit scans, with young, friendly faces, pointed ears and proper hair.
 
 Writes public/assets/santa/elf.bin (+ .json), elf_skin.webp and elf_mask.webp. Units: cm at human size; the app draws them at about 0.6."""
-import gzip, json, numpy as np, skin
+import gzip, json, numpy as np, rudolph, skin
 from hair import Head, grow, wave, unit
 from scipy.ndimage import gaussian_filter
 from PIL import Image
@@ -108,7 +108,7 @@ def main():
         arr[f'h.pos{i}'] = np.round(hv * 900).clip(-32700, 32700).astype(np.int16); arr[f'h.tan{i}'] = np.round(ht * 127).astype(np.int8); arr[f'h.nrm{i}'] = np.round(hn * 127).astype(np.int8); arr[f'h.uv{i}'] = np.round(hu * 255).astype(np.uint8); arr[f'h.index{i}'] = hi.astype(np.uint16)
         q['marks'] = {k: np.round(v, 3).tolist() for k, v in L2.items()}; q['top'] = float(W[:11248, 1].max()); meta['folk'].append(q)
         if i == 0: paint(F, L2)
-    out, m = b'', {}
+    extra, meta['rudolph'] = rudolph.build(); arr.update(extra); out, m = b'', {}
     for k, a in arr.items():
         raw = np.frombuffer(np.ascontiguousarray(a).tobytes(), np.uint8); raw = raw.reshape(-1, a.itemsize).T.tobytes() if a.itemsize > 1 else raw.tobytes(); m[k] = [a.dtype.name, list(a.shape), len(out), len(raw), 'p' if a.itemsize > 1 else '']; out += raw
     z = gzip.compress(out, 9, mtime=0); open(os.path.join(OUT, 'elf.bin'), 'wb').write(z); json.dump(dict(size=len(z), meta=meta, arrays=m), open(os.path.join(OUT, 'elf.json'), 'w'), separators=(',', ':')); print('elves', len(src), 'points,', round(len(z) / 1e3), 'kB', meta['folk'][0]['marks'], [round(q['top'], 1) for q in meta['folk']])

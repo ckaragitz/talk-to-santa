@@ -13,7 +13,7 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="preload" href="/assets/santa/santa.bin?v=3" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="/assets/santa/santa.bin?v=4" as="fetch" crossorigin fetchpriority="low">
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body data-screen="gate" data-view="full">
@@ -25,6 +25,7 @@
     <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Santa Claus</span></div>
     <div class="glass" id="glass">
       <canvas id="santa" role="img" aria-label="Santa Claus at his desk at the North Pole"></canvas>
+      <canvas id="magic" aria-hidden="true"></canvas>
       <div class="shade"></div>
 
       <section class="panel" id="gate">
@@ -80,7 +81,7 @@
         <div class="say"><input id="w-text" maxlength="300" autocomplete="off" placeholder="Ask about her new puppy" aria-label="Whisper to Santa"><button class="pill green">Send</button></div>
         <div class="chips" id="notes"><button type="button" data-note="The child is shy. Show everybody something fun and do not ask questions.">Feeling shy</button><button type="button" data-note="Tell a very short Christmas story from your big red book, a few sentences at a time.">Story time</button><button type="button" data-note="Sing one short line of Jingle Bells together.">Sing with us</button><button type="button" data-note="It is almost bedtime. Say a cheerful good night to the whole family.">Bedtime</button></div>
         <h3>Show something</h3>
-        <div class="chips" id="acts"><button type="button" data-act="list">Nice List</button><button type="button" data-act="book">Story book</button><button type="button" data-act="cocoa">Cocoa</button><button type="button" data-act="wrap">Wrap a present</button><button type="button" data-act="bells">Bells</button><button type="button" data-act="teddy">Teddy</button><button type="button" data-act="elf">Elves</button><button type="button" data-act="dance">Dance</button><button type="button" data-act="wave">Wave</button></div>
+        <div class="chips" id="acts"><button type="button" data-act="list">Nice List</button><button type="button" data-act="book">Story book</button><button type="button" data-act="cocoa">Cocoa</button><button type="button" data-act="wrap">Wrap a present</button><button type="button" data-act="bells">Bells</button><button type="button" data-act="teddy">Teddy</button><button type="button" data-act="elf">Elves</button><button type="button" data-act="rudolph">Rudolph</button><button type="button" data-act="snow">Magic snow</button><button type="button" data-act="dance">Dance</button><button type="button" data-act="wave">Wave</button></div>
         <h3>Call</h3>
         <div class="chips"><button type="button" id="cap" aria-pressed="false">Captions</button><button type="button" id="goodbye">Say goodbye and end</button></div>
         <div class="chips views-in" id="views-in"><button type="button" data-view="full">Full screen</button><button type="button" data-view="phone">Phone</button><button type="button" data-view="ipad">iPad</button><button type="button" data-view="computer">Computer</button></div>

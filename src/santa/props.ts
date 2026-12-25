@@ -138,6 +138,18 @@ const cov = canvas(512, 704, (c) => { c.fillStyle = '#7a1420'; c.fillRect(0, 0, 
     this.drawList(); this.drawBook(0); this.setWrap(1)
   }
 
+  /** The thing on the desk under this point of the picture (-1..1 both ways, up is up), a little generously for small fingers. */
+  at(x: number, y: number): PropName | null {
+    const c = this.santa.stage.camera, box = new THREE.Box3(), v = new THREE.Vector3(); let best: PropName | null = null, near = 9
+    for (const n in this.items) {
+      const o = this.items[n as PropName]; if (!o.obj.visible || o.held || o.stowed) continue
+      box.setFromObject(o.obj); if (box.isEmpty()) continue; let x0 = 9, x1 = -9, y0 = 9, y1 = -9
+      for (let i = 0; i < 8; i++) { v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(c); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y) }
+      const px = 0.05 / Math.min(1, c.aspect), dx = (x - (x0 + x1) / 2) / ((x1 - x0) / 2 + px), dy = (y - (y0 + y1) / 2) / ((y1 - y0) / 2 + 0.04), d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < 1 && d < near) { near = d; best = n as PropName }
+    }
+    return best
+  }
+
   /** Unroll the list: 0 is a tight scroll, 1 hangs open. */
   unroll(k: number) { const l = Math.max(0.02, k); this.sheet.scale.y = l; this.sheet.visible = k > 0.01; this.roller.position.set(0, -32.4 * l - 0.6 * (1 - l), 0.2 + 1.9 * (1 - l) * (k < 0.02 ? 1 : 0)) }
   /** The point on the list where the check mark is being drawn, in the list's own space. */

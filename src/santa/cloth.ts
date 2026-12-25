@@ -4,7 +4,7 @@ import type { Uniforms } from './stage.ts'
 
 export type ClothKind = 'VELVET' | 'WOOL' | 'LEATHER' | 'GOLD' | 'FELT' | 'PAINT'
 /** What a painted thing is really made of. */
-export type Stuff = 'BAKED' | 'PAPER' | 'PLUSH' | 'SATIN' | 'GLAZE' | 'KNIT' | 'FELTED' | 'FLEECE'
+export type Stuff = 'BAKED' | 'PAPER' | 'PLUSH' | 'SATIN' | 'GLAZE' | 'KNIT' | 'FELTED' | 'FLEECE' | 'COAT'
 
 /** Fabric shading shared by the hat, coat, gloves, belt and buckle. Skinned when used on a SkinnedMesh. */
 export function cloth(kind: ClothKind, u: Uniforms, tex: { normal?: THREE.Texture; tint?: THREE.Texture } = {}, opts: { ao?: boolean; hat?: THREE.IUniform; scale?: number; color?: THREE.ColorRepresentation; rough?: number; stuff?: Stuff; jiggle?: boolean; /** how far each arm has left its resting place: left, right */ lift?: THREE.IUniform<THREE.Vector2> } = {}) {
@@ -38,6 +38,9 @@ varying vec3 vP, vN, vR; varying vec2 vUv; varying float vAo; uniform float uShe
 #ifdef AO
 attribute float aAo;
 #endif
+#ifdef COAT
+attribute vec3 aCol; varying vec3 vC;
+#endif
 #ifdef HAT
 attribute vec4 aHat; uniform mat4 uHat[4];
 #endif
@@ -69,12 +72,19 @@ void main() {
   #else
     vec4 w = modelMatrix * vec4(transformed, 1.); w.xyz += normalize(mat3(modelMatrix) * objectNormal) * uShell * uFluff - vec3(0., uShell * uShell * uFluff * .35, 0.); vN = normalize(mat3(modelMatrix) * objectNormal);
   #endif
+  #ifdef COAT
+    // short hair lies back along his nose and down his neck
+    vC = aCol; vec3 lay = vec3(0., -.35 - .5 * smoothstep(-4., -14., position.y), -1.); lay -= normal * dot(lay, normal); w.xyz += mat3(modelMatrix) * lay * uShell * uShell * uFluff * 1.1;
+  #endif
   vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`
 
 const CLOTH_FRAG = /* glsl */ `
 varying vec3 vP, vN, vR; varying vec2 vUv; varying float vAo;
 uniform sampler2D uN, uTint; uniform float uScale, uRough, uShell; uniform vec3 uCol;
+#ifdef COAT
+varying vec3 vC; uniform float uGlow;
+#endif
 vec3 sheen(vec3 N, vec3 V, vec3 L, vec3 C, float p) {
   vec3 H = normalize(V + L); float s = sqrt(max(1. - pow(max(dot(N, H), 0.), 2.), 0.)), ndl = max(dot(N, L), 0.), ndv = max(dot(N, V), .05);
   return C * (2. + p) * pow(s, p) / (2. * PI) * ndl / (4. * (ndl + ndv - ndl * ndv) + .001) * PI;
@@ -117,6 +127,9 @@ void main() {
     #elif defined(FLEECE)
       float cu = n3(vR * uScale) * .6 + n3(vR * uScale * 2.7) * .4; if (uShell > 0. && cu < .30 + uShell * .34) discard;
       Nd = bump(Nd, vR * uScale, .9); alb *= mix(.45, 1.05, uShell) * (.62 + .6 * cu); shc = uCol * .3; shp = 1.6;
+    #elif defined(COAT)
+      float hr = n3(vR * vec3(6.5, 5., 1.9)) * .6 + n3(vR * vec3(13., 10., 3.6)) * .4; vec3 ey = vec3(abs(vR.x), vR.yz) - vec3(5.5, 1.75, 5.2); if (uShell > 0. && (hr < .22 + uShell * .42 || dot(ey, ey) < 6.8)) discard;
+      alb = pow(vC, vec3(2.2)) * mix(.62, 1.15, uShell) * (.62 + .75 * hr) * (.84 + .3 * n3(vR * .5)); Nd = bump(Nd, vR * vec3(4., 4., 1.3), .5); shc = alb * .5; shp = 1.8;
     #elif defined(SATIN)
       Nd = bump(Nd, vR * vec3(1.2, .7, 1.2), .30); shc = uCol * .5; shp = 3.;
     #elif defined(GLAZE)
@@ -133,5 +146,8 @@ void main() {
   c += alb * irradiance(Nd) * ao + shc * irradiance(N) * pow(1. - max(dot(Nd, V), 0.), 3.) * .7 * ao;
   float fr = f0 + (1. - f0) * pow(1. - max(dot(Nd, V), 0.), 5.) * (1. - rough);
   c += envMap(reflect(-V, Nd), rough) * fr * ao * (f0 > .5 ? vec3(1., .70, .30) : vec3(1.)) * (f0 > .5 ? 1.5 : .8);
+  #ifdef COAT
+    { vec3 d = vec3(0., -3.4, 25.5) - vR; float r2 = dot(d, d); c += alb * vec3(9., .55, .28) * uGlow * (.35 + .65 * max(dot(d, d) > 0. ? dot(normalize(vR - vec3(0., -4., 14.)), normalize(d)) : 0., 0.)) / (1. + r2 * .09); }          // his nose lights up his own face
+  #endif
   gl_FragColor = vec4(c, 1.);
 }`
