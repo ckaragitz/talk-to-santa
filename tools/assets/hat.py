@@ -16,7 +16,7 @@ def build(F):
     rng = np.random.default_rng(7)
     head = V[:11248]
     # brim plane: high on the forehead, lower at the back
-    y0, slope = ey + 5.35, .235
+    y0, slope = ey + 6.75, .30
     fz = head[(np.abs(head[:, 1] - (y0 + 0)) < .5)][:, 2].max()
     plane = lambda z: y0 + (z - fz) * slope
     near = head[np.abs(head[:, 1] - plane(head[:, 2])) < .5]

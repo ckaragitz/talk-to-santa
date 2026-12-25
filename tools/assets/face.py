@@ -48,8 +48,8 @@ def sculpt(D):
         bump([s * 4.0, tip[1] + .55, eye[2] + 1.6], 1.9, (s * .55, .15, .8), .85)   # apple cheeks
         bump([s * 5.6, tip[1] - 2.6, eye[2] - 1.2], 2.8, (s, -.1, .45), 1.15)         # full lower cheeks
         bump([s * 6.6, tip[1] + .8, eye[2] - 2.0], 2.4, (s, 0, .2), .65)
-        bump([s * 3.2, eye[1] + 1.75, eye[2] + 2.0], 1.15, (0, -.25, 1), .20, (1.7, 1, 1))  # kindly heavy brow
-        bump([s * 4.1, eye[1] + .95, eye[2] + 1.55], .75, (0, -.7, .6), .13, (1.4, 1, 1))   # hooded outer lid
+        bump([s * 3.2, eye[1] + 1.75, eye[2] + 2.0], 1.15, (0, -.05, 1), .10, (1.7, 1, 1))  # kindly brow
+        bump([s * 4.1, eye[1] + .95, eye[2] + 1.55], .75, (0, -.5, .6), .05, (1.4, 1, 1))   # soft outer lid
         # soft bag under the eye with a crease beneath it
         bump([s * 3.05, eye[1] - 1.15, eye[2] + 1.9], .55, (0, -.1, 1), .17, (2.0, 1, 1))
         crease([[s * 1.75, eye[1] - .95, eye[2] + 1.9], [s * 2.7, eye[1] - 1.75, eye[2] + 2.0],
@@ -62,12 +62,27 @@ def sculpt(D):
     return V, dict(tip=tip, eyeL=eyeL, eyeR=eyeR, mouthL=mouthL, mouthR=mouthR)
 
 
+def appeal(P, L):
+    """A touch of storybook: eyes about a fifth larger than life, and mouth corners that rest in a smile."""
+    Q = P.copy()
+    for e in (L['eyeL'], L['eyeR']):
+        d = P - e; r = np.linalg.norm(d * [.86, 1.0, .9], axis=1); Q += d * (.20 * smoothstep(5.0, 2.3, r))[:, None]
+    for m, s in ((L['mouthL'], 1), (L['mouthR'], -1)):
+        w = np.exp(-((P - m) / [1.35, 1.2, 1.8]) ** 2 @ np.ones(3)); Q += w[:, None] * np.array([s * .10, .30, -.05])
+    return Q
+
+
 def build():
     D = load_ict()
     V, L = sculpt(D)
     ex = {n: d for n, d in D['shapes'].items() if not n.startswith('identity') and not n.startswith('Pupil')}
     for n in ex:                                   # eyeballs are rotated as rigid bodies at runtime
         ex[n] = ex[n].copy(); ex[n][EYES] = 0
+    W0 = appeal(V, L)
+    for n in ex:                                   # carry every expression through the same warp
+        k = 1.4 if n.startswith('mouthSmile') else 1.15 if n.startswith(('mouthDimple', 'cheekSquint')) else 1.0
+        ex[n] = appeal(V + ex[n] * k, L) - W0; ex[n][EYES] = 0
+    V = W0
     out = dict(V=V, vt=D['vt'], faces=D['faces'], mats=D['mats'], shapes=ex, lm=L)
     pickle.dump(out, open(os.path.join(WORK, 'face.pkl'), 'wb'))
     print('face', {k: v.round(2).tolist() for k, v in L.items()})

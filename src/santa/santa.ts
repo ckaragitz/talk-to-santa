@@ -34,11 +34,11 @@ export class Santa {
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping
       return t
     })
-    const [asset, albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather] = await Promise.all([
+    const [asset, albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN] = await Promise.all([
       loadAsset(base, onProgress), T('skin_albedo.webp'), T('skin_normal.webp'), T('skin_wrinkle.webp'), T('skin_orm.webp'), T('skin_detail.webp', true), T('room.webp'),
-      T('velvet_n.webp', true), T('wool_n.webp', true), T('leather_n.webp', true),
+      T('velvet_n.webp', true), T('wool_n.webp', true), T('leather_n.webp', true), T('wood_d.webp', true), T('wood_n.webp', true),
     ])
-    return new Santa(canvas, asset, { albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather })
+    return new Santa(canvas, asset, { albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN })
   }
 
   readonly stage: Stage

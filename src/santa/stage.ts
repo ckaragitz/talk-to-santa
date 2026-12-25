@@ -11,11 +11,15 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
   readonly shadowScene = new THREE.Scene()
+  /** Drawn small and blurred behind Santa, like anything out of the phone's focus. */
+  readonly farScene = new THREE.Scene()
+  farActive = false
+  private far: THREE.WebGLRenderTarget[] = []
   readonly camera = new THREE.PerspectiveCamera(38, 1, 10, 400)
   readonly u: Uniforms
   private target!: THREE.WebGLRenderTarget
   private blooms: THREE.WebGLRenderTarget[] = []
-  private shadowCam = new THREE.OrthographicCamera(-34, 34, 34, -34, 1, 200)
+  private shadowCam = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 260)
   private shadowRT: THREE.WebGLRenderTarget
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   private quadScene = new THREE.Scene()
@@ -31,8 +35,8 @@ export class Stage {
     r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.autoClear = false; r.info.autoReset = true
     const env = new THREE.DataTexture(asset.get<Uint16Array>('env'), 256, 128, THREE.RGBAFormat, THREE.HalfFloatType)
     env.wrapS = THREE.RepeatWrapping; env.minFilter = THREE.LinearMipmapLinearFilter; env.magFilter = THREE.LinearFilter; env.generateMipmaps = true; env.needsUpdate = true
-    this.shadowRT = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: true })
-    const d = (this.shadowRT.depthTexture = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType))
+    this.shadowRT = new THREE.WebGLRenderTarget(1536, 1536, { depthBuffer: true })
+    const d = (this.shadowRT.depthTexture = new THREE.DepthTexture(1536, 1536, THREE.UnsignedIntType))
     d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter
     const key = v3(-0.5, 0.6, 0.62).normalize()
     this.u = {
@@ -43,18 +47,18 @@ export class Stage {
       uSH: { value: asset.meta.sh.map((c) => v3(c[0], c[1], c[2]).multiplyScalar(0.62)) }, uEnv: { value: env },
       uShadow: { value: d }, uShadowM: { value: new THREE.Matrix4() },
       uB: { value: Array.from({ length: MAX_BONES }, () => new THREE.Matrix4()) }, uChestM: { value: new THREE.Matrix4() },
-      uSway: { value: v3(0, 0, 0) }, uPix: { value: 0.01 }, uTime: { value: 0 },
+      uSway: { value: v3(0, 0, 0) }, uJig: { value: v3(0, 0, 0) }, uPix: { value: 0.01 }, uTime: { value: 0 },
     }
-    this.shadowCam.position.copy(key).multiplyScalar(90).add(v3(2, -8, 2)); this.shadowCam.lookAt(2, -8, 2); this.shadowCam.updateMatrixWorld()
+    this.shadowCam.position.copy(key).multiplyScalar(120).add(v3(0, -26, 14)); this.shadowCam.lookAt(0, -26, 14); this.shadowCam.updateMatrixWorld()
     const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
     this.u.uShadowM.value.copy(bias).multiply(this.shadowCam.projectionMatrix).multiply(this.shadowCam.matrixWorldInverse)
 
     this.bg = new THREE.ShaderMaterial({
-      uniforms: { uRoom: { value: room }, uTime: this.u.uTime, uInv: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uShift: { value: new THREE.Vector2() }, uZoom: { value: 1 }, uSnow: { value: 0 } },
+      uniforms: { uRoom: { value: room }, uTime: this.u.uTime, uInv: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uShift: { value: new THREE.Vector2() }, uZoom: { value: 1 }, uFar: { value: null }, uFarOn: { value: 0 }, uFarSharp: { value: 0 } },
       depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 vQ; void main(){ vQ = position.xy; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: NOISE + /* glsl */ `
-        varying vec2 vQ; uniform sampler2D uRoom; uniform mat4 uInv; uniform mat3 uCamRot; uniform float uTime, uZoom; uniform vec2 uShift;
+        varying vec2 vQ; uniform sampler2D uRoom; uniform mat4 uInv; uniform mat3 uCamRot; uniform float uTime, uZoom, uFarOn, uFarSharp; uniform vec2 uShift; uniform sampler2D uFar;
         void main() {
           vec4 e = uInv * vec4(vQ, 1., 1.); vec3 d = uCamRot * normalize(e.xyz / e.w);
           vec2 p = d.xy / max(-d.z, .05); float f = tan(radians(52.)) * uZoom;
@@ -72,6 +76,9 @@ export class Stage {
           }
           float fg = exp(-dot((uv - vec2(.342, .20)) * vec2(3.2, 3.6), (uv - vec2(.342, .20)) * vec2(3.2, 3.6)) * 6.);
           c += vec3(.24, .075, .015) * fg * (.75 + .5 * vn(vec2(uTime * 5., 3.)));
+          if (uFarOn > .5) { vec4 e2 = vec4(0.); vec2 px = 1. / vec2(textureSize(uFar, 0)); float w = 0.;
+            for (int i = 0; i < 14; i++) { float r = sqrt((float(i) + .5) / 14.) * 1.5 * (1. - uFarSharp), a = float(i) * 2.399963; vec4 s = texture(uFar, vQ * .5 + .5 + vec2(cos(a), sin(a)) * r * px); e2 += s; w += 1.; }
+            e2 /= w; c = c * (1. - e2.a) + e2.rgb; }
           gl_FragColor = vec4(c, 1.);
         }`,
     })
@@ -107,6 +114,7 @@ export class Stage {
     this.target?.dispose(); this.blooms.forEach((b) => b.dispose())
     this.target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
     this.blooms = [4, 8, 16].map((s) => new THREE.WebGLRenderTarget(Math.max(2, W / s | 0), Math.max(2, H / s | 0), { type: THREE.HalfFloatType, depthBuffer: false }))
+    this.far.forEach((b) => b.dispose()); this.far = [new THREE.WebGLRenderTarget(Math.max(2, W / 3 | 0), Math.max(2, H / 3 | 0), { type: THREE.HalfFloatType, samples: 4 })]
     this.size.set(W, H, 1); this.camera.aspect = w / h
   }
 
@@ -118,9 +126,11 @@ export class Stage {
     const f = 0.84 + 0.10 * Math.sin(time * 7.3) * Math.sin(time * 3.1 + 1) + 0.08 * Math.sin(time * 13.7 + 2) + 0.06 * Math.sin(time * 1.9)
     u.uFireCol.value.set(1.3 * f, 0.46 * f * f, 0.12 * f * f)
     this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld()
-    u.uPix.value = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.size.y
+    u.uPix.value = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.camera.zoom / this.size.y
     this.bg.uniforms.uInv.value.copy(this.camera.projectionMatrixInverse); this.bg.uniforms.uCamRot.value.setFromMatrix4(this.camera.matrixWorld)
     r.setRenderTarget(this.shadowRT); r.clear(); r.render(this.shadowScene, this.shadowCam)
+    this.bg.uniforms.uFarOn.value = this.farActive ? 1 : 0
+    if (this.farActive) { r.setClearColor(0, 0); r.setRenderTarget(this.far[0]); r.clear(); r.render(this.farScene, this.camera); this.bg.uniforms.uFar.value = this.far[0].texture }
     r.setRenderTarget(this.target); r.clear(); r.render(this.scene, this.camera)
     let src = this.target.texture, w = this.size.x, h = this.size.y
     this.quad.material = this.down

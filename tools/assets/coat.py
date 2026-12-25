@@ -108,6 +108,18 @@ def main():
     ts = CW[:, [ix[b] for b in ('Spine', 'Spine1', 'Spine2', 'LeftShoulder', 'RightShoulder')]].sum(1); k = smoothstep(.30, .72, ts); CV = barrel(CV, k, 2.3); CV = smooth(CV, CF2, 14, .5, np.clip(4 * k * (1 - k) + .15, 0, 1))
     yoke = smoothstep(-52, -40, CV[:, 1]) * smoothstep(-15.5, -18, CV[:, 1]); CV = smooth(CV, CF2, 60, .5, yoke * .9)
     CV, cav = folds(CV, CF2, CW, ix, J)
+    # the arms own only their sleeves: carry the body's own weights through the same subdivision instead of guessing from distance,
+    # otherwise the tummy sticks to whichever hand happens to rest near it
+    def through(w3):
+        for _ in range(2): m_ = mesh('w', w3, CF if _ == 0 else F_, cuv if _ == 0 else U_); m_.modifiers.new('s', 'SUBSURF').levels = 1; w3, F_, U_ = baked(m_)
+        return w3
+    hd = {q: M[:, [i for b_, i in ix.items() if b_.startswith(q + 'Hand')]].sum(1) for q in ('Left', 'Right')}; cols = [M[:, ix[b_]] for b_ in ('Spine', 'Spine1', 'Spine2', 'LeftShoulder', 'RightShoulder', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm')] + [hd['Left'], hd['Right'], 0 * hd['Left']]; cols = np.stack(cols, 1)[ids]
+    S = np.concatenate([through(cols[:, i:i + 3]) for i in range(0, 12, 3)], 1); assert len(S) == len(CV), (len(S), len(CV))
+    ar = S[:, 5:11].sum(1); a2 = smoothstep(.45, .92, ar); W2 = np.zeros_like(CW); names = ('LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand')
+    for j, b_ in enumerate(names): W2[:, ix[b_]] = S[:, 5 + j] / np.maximum(ar, 1e-6) * a2
+    for j, b_ in ((3, 'LeftShoulder'), (4, 'RightShoulder')): W2[:, ix[b_]] = S[:, j] * .8 * (1 - a2)
+    ty = CV[:, 1]; T = np.stack([smoothstep(-50, -58, ty), smoothstep(-58, -50, ty) * smoothstep(-34, -44, ty), smoothstep(-44, -34, ty)], 1); T /= T.sum(1, keepdims=True); W2[:, [ix['Spine'], ix['Spine1'], ix['Spine2']]] = T * np.clip(1 - W2.sum(1), 0, 1)[:, None]
+    CW = smooth(W2, CF2, 16); CW /= CW.sum(1, keepdims=True)
     np.savez(os.path.join(WORK, 'coat_check.npz'), V=CV, F=tri(CF2))
     fine = tri(F); BT = cKDTree(np.r_[CV, V[used]])
 

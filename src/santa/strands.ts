@@ -92,7 +92,7 @@ const STRAND_VERT = /* glsl */ `
 precision highp usampler2D;
 attribute vec4 aInfo;
 uniform usampler2D uPts; uniform sampler2D uRoot;
-uniform vec3 uLo, uSpan, uCentre, uSway; uniform int uM, uTW; uniform float uWidth, uChest, uPix, uTime;
+uniform vec3 uLo, uSpan, uCentre, uSway, uJig; uniform int uM, uTW; uniform float uWidth, uChest, uPix, uTime;
 uniform mat4 uB[MAX_BONES]; uniform mat4 uChestM;
 varying vec3 vP, vT, vN; varying vec4 vA; varying float vCov, vSide;
 
@@ -104,6 +104,9 @@ vec3 pose(vec3 p, float t, vec3 d) {
   p += d;
   #ifndef FUR
     p += uSway * t * t * (.35 + uChest);
+  #endif
+  #ifdef FUR
+    if (aInfo.w > 3.5 && aInfo.w < 5.5) { vec2 g = vec2(p.x / 19., (p.y + 56.) / 15.); p += uJig * exp(-dot(g, g)) * smoothstep(0., 16., p.z); }
   #endif
   vec3 w = (uB[int(aInfo.w)] * vec4(p, 1.)).xyz;
   if (uChest > 0.) { float k = uChest * .55 * smoothstep(-9., -24., p.y) * t; w = mix(w, (uChestM * vec4(p, 1.)).xyz, k); }

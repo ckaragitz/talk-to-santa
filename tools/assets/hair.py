@@ -96,7 +96,7 @@ def strands_from_guides(gP, gC, P, vid, tight, tip, curl, frizz, lenvar, k_sub=9
 
 def beard(head, L, n):
     ey, ez = L['eyeL'][1], L['eyeL'][2]; tip, mo = L['tip'], L['mouthL']
-    line = lambda a: np.interp(a, [0, 2.4, 3.4, 4.6, 5.8, 7.0, 7.9, 9], [mo[1] - 1.05, mo[1] - .55, mo[1] + .55, mo[1] + 1.0, tip[1] - 1.5, tip[1] + 1.4, ey - .6, ey + .6])
+    line = lambda a: np.interp(a, [0, 2.4, 3.4, 4.6, 5.8, 7.0, 7.9, 9], [mo[1] - 1.05, mo[1] - .72, mo[1] + .05, mo[1] + .9, tip[1] - 1.5, tip[1] + 1.4, ey - .6, ey + .6])
 
     def dens(c):
         a = np.abs(c[:, 0]); y, z = c[:, 1], c[:, 2]
@@ -132,17 +132,17 @@ def moustache(head, L, n):
 
     def dens(c):
         a = np.abs(c[:, 0]); y, z = c[:, 1], c[:, 2]
-        lo = np.interp(a, [0, 1, 2, 3, 3.8], [mo[1] + 1.32, mo[1] + 1.22, mo[1] + .75, mo[1] + .15, mo[1] - .3])
-        hi = np.interp(a, [0, 1, 2, 3, 3.8], [mo[1] + 2.30, mo[1] + 2.35, mo[1] + 2.15, mo[1] + 1.55, mo[1] + .9])
+        lo = np.interp(a, [0, 1, 2, 3, 3.8], [mo[1] + 1.32, mo[1] + 1.25, mo[1] + 1.02, mo[1] + .82, mo[1] + .8])
+        hi = np.interp(a, [0, 1, 2, 3, 3.8], [mo[1] + 2.30, mo[1] + 2.38, mo[1] + 2.30, mo[1] + 2.0, mo[1] + 1.7])
         return smoothstep(-.12, .22, y - lo) * smoothstep(.12, -.3, y - hi) * (a < 4.0) * (z > 6) * (1 - .55 * np.exp(-(a / .22) ** 2))
 
     def shape(P, N, seg=12):
         a, sx = np.abs(P[:, 0]), np.sign(P[:, 0] + 1e-6)
-        length = (4.4 + 1.9 * np.exp(-((a - 1.4) / 1.3) ** 2)) * rng.uniform(.85, 1.1, len(P))
+        length = (4.6 + 1.9 * np.exp(-((a - 1.6) / 1.4) ** 2)) * rng.uniform(.85, 1.1, len(P))
         d0 = unit(N * .75 + np.stack([sx * .75, -.12 + 0 * a, .15 + 0 * a], 1))
 
         def target(p, t):
-            x = np.abs(p[:, 0]); down = np.interp(x, [0, 1.6, 3.0, 4.5, 6], [.12, .34, .85, 1.0, .75]) * (1.1 - .55 * t)
+            x = np.abs(p[:, 0]); down = np.interp(x, [0, 1.4, 2.8, 3.9, 5.2, 6.4], [.16, .34, .30, -.10, -.75, -1.2])
             return unit(np.stack([sx * np.interp(x, [0, 3, 5], [1.0, .75, .55]), -down, .18 - .45 * smoothstep(2, 5, x)], 1))
         return grow(head, P, N, d0, target, length, seg, .34, off=lambda t: .28 + .95 * min(1, t * 2), jitter=.02)
 
@@ -151,17 +151,17 @@ def moustache(head, L, n):
     P, N, vid = head.sample(dens, n)
     C = strands_from_guides(gP, gC, P, vid, .36, 0, (.09, 2.4), (.045, 1.2), .14)
     # keep the mouth readable: nothing hangs in front of the lips near the centre
-    lim = np.interp(np.abs(C[..., 0]), [0, 1.4, 2.6, 3.4], [mo[1] + .95, mo[1] + .75, mo[1] + .1, mo[1] - 3])
+    lim = np.interp(np.abs(C[..., 0]), [0, 1.4, 2.6, 3.4, 4.6], [mo[1] + .95, mo[1] + .88, mo[1] + .62, mo[1] + .50, mo[1] + .9])
     C[..., 1] = np.maximum(C[..., 1], lim - .12 * np.abs(np.sin(C[..., 0] * 9)))
     return C, vid
 
 
 def brows(head, L, n):
     ey, ex = L['eyeL'][1], L['eyeL'][0]
-    arc = lambda a: np.interp(a, [.9, 2.0, 3.6, 5.0, 6.1], [ey + 1.75, ey + 2.35, ey + 2.70, ey + 2.35, ey + 1.45])
+    arc = lambda a: np.interp(a, [.9, 2.0, 3.6, 5.0, 6.1], [ey + 2.45, ey + 2.95, ey + 3.15, ey + 2.55, ey + 1.35])
 
     def dens(c):
-        a = np.abs(c[:, 0]); w = np.interp(a, [.9, 2, 4, 6.1], [.42, .52, .46, .22])
+        a = np.abs(c[:, 0]); w = np.interp(a, [.9, 2, 4, 6.1], [.46, .60, .56, .30])
         return np.exp(-((c[:, 1] - arc(a)) / w) ** 4) * smoothstep(.75, 1.4, a) * smoothstep(6.3, 5.5, a) * (c[:, 2] > 5)
 
     def shape(P, N, seg=7):
@@ -169,7 +169,7 @@ def brows(head, L, n):
         upness = np.interp(a, [.9, 2, 3.5, 5, 6], [.95, .55, .20, -.15, -.45]) - rel * .8
         d0 = unit(N * .55 + np.stack([sx * np.interp(a, [.9, 2, 4], [.25, .7, 1.0]), upness, .1 + 0 * a], 1))
         tg = unit(np.stack([sx * 1.0, upness - .45, -.12 - .10 * a], 1))
-        return grow(head, P, N, d0, tg, np.interp(a, [.9, 2, 4, 6], [.95, 1.35, 1.6, 1.25]) * rng.uniform(.7, 1.25, len(P)), seg, .25, off=lambda t: .06 + .34 * t, jitter=.05)
+        return grow(head, P, N, d0, tg, np.interp(a, [.9, 2, 4, 6], [1.05, 1.5, 1.8, 1.5]) * rng.uniform(.7, 1.25, len(P)), seg, .25, off=lambda t: .06 + .34 * t, jitter=.05)
     gP, gN, _ = head.sample(dens, 170); gC = shape(gP, gN)
     P, N, vid = head.sample(dens, n)
     return strands_from_guides(gP, gC, P, vid, .35, 0, (.05, 1.2), (.03, .8), .22, 5), vid
@@ -291,7 +291,7 @@ def main():
     C, v = beard(head, L, 30000); C = drape(barber(C)); add('beard', C, v, width=.026, chest=1)
     C, v = moustache(head, L, 6000); add('moustache', C, v, width=.024)
     C, v = scalp(head, L, H, 11000); add('hair', C, v, width=.026, chest=.6)
-    C, v = brows(head, L, 1500); add('brows', C, v, width=.020)
+    C, v = brows(head, L, 2800); add('brows', C, v, width=.034)
     C, v = lashes(F); add('lashes', C, v, width=.018)
     bv, bf, _ = H['band']; P, N = tube_samples(bv, bf, 26000)
     c = np.array([0, H['plane'][0] - 1.5, H['cz']]); N *= np.sign(((P - bv.mean(0)) * N).sum(1).mean())
@@ -299,7 +299,7 @@ def main():
     n = 13000; d = unit(rng.normal(0, 1, (n, 3))); add('pom', fur(H['pom'] + d * H['pomR'] * .74, d, 2.3, curl=.13, flow=(0, -.2, 0), clump=5, spread=.26), np.full(n, 65535), width=.042, bone=3)
     occlusion(G, solids=np.concatenate([head.V[head.V[:, 1] > -12], H['V'][::3]]))
     for g in G:                                                                    # white hair is bright all the way through
-        lo = dict(moustache=.42, beard=.12, hair=.12).get(g['name'], .0); g['ao'] = lo + (1 - lo) * g['ao']; g['key'] = lo * .8 + (1 - lo * .8) * g['key']
+        lo = dict(moustache=.42, brows=.6, beard=.12, hair=.12).get(g['name'], .0); g['ao'] = lo + (1 - lo) * g['ao']; g['key'] = lo * .8 + (1 - lo * .8) * g['key']
     pickle.dump(G, open(os.path.join(WORK, 'hair.pkl'), 'wb')); U = undercoat(G); pickle.dump(U, open(os.path.join(WORK, 'under.pkl'), 'wb')); print('undercoat', len(U['V']), len(U['I']))
     print({g['name']: (g['C'].shape, round(float(g['key'].mean()), 2), round(float(g['ao'].mean()), 2)) for g in G})
 

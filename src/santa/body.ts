@@ -10,9 +10,9 @@ const basis = (dir: THREE.Vector3, side: THREE.Vector3) => {
 }
 
 /** Where a hand should be: wrist position (cm, in chest space), finger direction, palm normal, finger curl 0..1, elbow pole. */
-export interface HandPose { p: THREE.Vector3; dir: THREE.Vector3; palm: THREE.Vector3; curl: number[]; spread: number; pole: THREE.Vector3 }
+export interface HandPose { p: THREE.Vector3; dir: THREE.Vector3; palm: THREE.Vector3; curl: number[]; spread: number; pole: THREE.Vector3; /** where the thumb points (along fingers, along palm, toward pinky) and how much that overrides its curl */ thumb: THREE.Vector3; thumbK: number }
 
-interface Arm { side: 'Left' | 'Right'; s: number; clav: number; up: number; fore: number; hand: number; S: THREE.Vector3; E: THREE.Vector3; W: THREE.Vector3; la: number; lf: number; bindUp: THREE.Quaternion; bindFore: THREE.Quaternion; bindHand: THREE.Quaternion; fingers: number[][]; curlAxis: THREE.Vector3[]; pose: HandPose; rest: HandPose }
+interface Arm { side: 'Left' | 'Right'; s: number; clav: number; up: number; fore: number; hand: number; S: THREE.Vector3; E: THREE.Vector3; W: THREE.Vector3; la: number; lf: number; bindUp: THREE.Quaternion; bindFore: THREE.Quaternion; bindHand: THREE.Quaternion; fingers: number[][]; curlAxis: THREE.Vector3[]; thumbDir: THREE.Vector3; pinky: THREE.Vector3; pose: HandPose; rest: HandPose }
 
 /** The coat, gloves and trim on a small skeleton. The bind pose is the resting call pose; arms are placed by two-bone IK. */
 export class Body {
@@ -35,8 +35,8 @@ export class Body {
     this.skeleton = new THREE.Skeleton(this.bones, this.inv)
     scene.add(this.root)
     const mats: Record<string, THREE.ShaderMaterial> = {
-      coat: cloth('VELVET', u, { normal: tex.velvet }, { ao: true, scale: 1.6 }), gloves: cloth('WOOL', u, { normal: tex.wool }, { ao: true, scale: 0.5 }),
-      belt: cloth('LEATHER', u, { normal: tex.leather }, { ao: true }), buckle: cloth('GOLD', u, {}, { ao: true }), fur: cloth('FELT', u, {}, { ao: true }),
+      coat: cloth('VELVET', u, { normal: tex.velvet }, { ao: true, scale: 1.6, jiggle: true }), gloves: cloth('WOOL', u, { normal: tex.wool }, { ao: true, scale: 0.5 }),
+      belt: cloth('LEATHER', u, { normal: tex.leather }, { ao: true, jiggle: true }), buckle: cloth('GOLD', u, {}, { ao: true, jiggle: true }), fur: cloth('FELT', u, {}, { ao: true, jiggle: true }),
     }
     const flat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
     for (const k of asset.meta.bodyMeshes!) {
@@ -53,12 +53,14 @@ export class Body {
       const S = at(side + 'Arm'), E = at(side + 'ForeArm'), W = at(side + 'Hand'), i1 = at(side + 'HandIndex1'), p1 = at(side + 'HandPinky1'), m1 = at(side + 'HandMiddle1'), s = side === 'Left' ? 1 : -1
       const dir = m1.clone().sub(W).normalize(), palm = new THREE.Vector3().crossVectors(i1.clone().sub(p1), dir).normalize().multiplyScalar(-s)
       const pole = E.clone().sub(S.clone().add(W).multiplyScalar(0.5))
-      const rest: HandPose = { p: W.clone(), dir: dir.clone(), palm: palm.clone(), curl: [0.15, 0.3, 0.34, 0.38, 0.42], spread: 0, pole: pole.clone().normalize() }
-      const names = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'], thumbAxis = new THREE.Vector3().crossVectors(dir, palm).applyAxisAngle(dir, -s * 0.9).normalize()
+      const rest: HandPose = { p: W.clone(), dir: dir.clone(), palm: palm.clone(), curl: [0.15, 0.3, 0.34, 0.38, 0.42], spread: 0, pole: pole.clone().normalize(), thumb: new THREE.Vector3(1, 0, 0), thumbK: 0 }
+      const names = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'], thumb = at(side + 'HandThumb3').sub(at(side + 'HandThumb1')).normalize(), pinky = new THREE.Vector3().crossVectors(dir, palm).multiplyScalar(s),
+        // the thumb closes against the fingertips, not back along the wrist
+        thumbAxis = new THREE.Vector3().crossVectors(thumb, dir.clone().multiplyScalar(0.7).addScaledVector(palm, 0.7).addScaledVector(pinky, 0.22)).normalize()
       this.arms.push({
         side, s, clav: this.index[side + 'Shoulder'], up: this.index[side + 'Arm'], fore: this.index[side + 'ForeArm'], hand: this.index[side + 'Hand'], S, E, W, la: S.distanceTo(E), lf: E.distanceTo(W),
         bindUp: basis(E.clone().sub(S), pole), bindFore: basis(W.clone().sub(E), pole), bindHand: basis(dir, palm), fingers: names.map((f) => [1, 2, 3].map((k) => this.index[`${side}Hand${f}${k}`])),
-        curlAxis: names.map((_, i) => (i ? new THREE.Vector3().crossVectors(dir, palm).normalize() : thumbAxis)), pose: { ...rest, p: rest.p.clone(), dir: rest.dir.clone(), palm: rest.palm.clone(), curl: [...rest.curl], pole: rest.pole.clone() }, rest,
+        curlAxis: names.map((_, i) => (i ? new THREE.Vector3().crossVectors(dir, palm).normalize() : thumbAxis)), thumbDir: thumb, pinky: pinky.normalize(), pose: { ...rest, thumb: new THREE.Vector3(1, 0, 0), p: rest.p.clone(), dir: rest.dir.clone(), palm: rest.palm.clone(), curl: [...rest.curl], pole: rest.pole.clone() }, rest,
       })
     }
   }
@@ -87,6 +89,7 @@ export class Body {
       a.fingers.forEach((f, i) => f.forEach((b, k) => {
         const c = a.pose.curl[i] * (i ? [1.25, 1.5, 0.95][k] : [0.5, 0.65, 0.7][k])
         this.bones[b].quaternion.setFromAxisAngle(a.curlAxis[i], c)
+        if (k === 0 && !i && a.pose.thumbK > 0) { const t = a.pose.thumb, to = a.rest.dir.clone().multiplyScalar(t.x).addScaledVector(a.rest.palm, t.y).addScaledVector(a.pinky, t.z).normalize(); this.bones[b].quaternion.slerp(q.setFromUnitVectors(a.thumbDir, to), a.pose.thumbK) }
         if (k === 0 && i) this.bones[b].quaternion.premultiply(q.setFromAxisAngle(a.rest.palm, a.s * a.pose.spread * (i - 2.5) * -0.12))
       }))
     }

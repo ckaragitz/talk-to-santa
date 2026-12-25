@@ -2,13 +2,37 @@
 <script type="module">
 import * as THREE from 'three'
 import { Santa } from '/src/santa/santa.ts'
+import { Props } from '/src/santa/props.ts'
+import { Elves } from '/src/santa/elves.ts'
+import { Performance } from '/src/santa/performance.ts'
+import { frame } from '/src/santa/framing.ts'
 const q = new URLSearchParams(location.search), c = document.getElementById('c')
 const s = await Santa.load(c)
+if (q.has('clip')) {
+  // contact sheet: clip=wave&at=0.2,0.6,1.0&cols=3&cw=420&ch=300
+  let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const cw = +(q.get('cw') || 420), ch = +(q.get('ch') || 300), cols = +(q.get('cols') || 3); c.style.width = cw + 'px'; c.style.height = ch + 'px'
+  s.stage.resize(cw, ch, 1); s.setDetail(+(q.get('detail') || .45)); frame(s, cw / ch)
+  if (q.get('zoom')) { s.stage.camera.zoom = +q.get('zoom'); s.stage.camera.lookAt(+(q.get('tx') || 0), +(q.get('ty') || -14), +(q.get('tz') || 6)); s.stage.camera.updateProjectionMatrix() }
+  const f = new Performance(s); f.props.setChild('Sparkle'); if (q.get('mode')) f.mode = q.get('mode'); const jobs = q.get('clip').split(';').map((j) => { const [n, at] = j.split(':'); return [n, at.split(',').map(Number)] })
+  const total = jobs.reduce((a, j) => a + j[1].length, 0), sheet = document.createElement('canvas'); sheet.width = cw * cols; sheet.height = ch * Math.ceil(total / cols); const g = sheet.getContext('2d'); let i = 0
+  window.err = {}; const step = () => { f.update(1 / 60); const e = f.contactError(); if (f.current && e > (err[f.current]?.e ?? 0)) err[f.current] = { e: +e.toFixed(2), t: +f.clipTime.toFixed(2) } }; for (let k = 0; k < 40; k++) step(); window.stats = []
+  if (q.has('dry')) { for (const [n] of jobs) { f.play(n); for (let k = 0; k < 900 && f.current; k++) step(); for (let k = 0; k < 30; k++) step() } document.title = 'ready'; throw 'sheet done' }
+  for (const [n, at] of jobs) {
+    if (n.indexOf('elf-') === 0) { f.elves[n.slice(4)](1, true) } else f.play(n); let t = 0
+    for (const a of at) { while (t < a - 1e-6) { step(); t += 1 / 60 } if (!q.get('zoom')) frame(s, cw / ch, q.has('close') ? +q.get('close') : f.close); if (q.has('sharp')) s.stage.background.uFarSharp.value = 1; s.stage.render(3 + t); g.drawImage(c, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(`${n} ${a}s`, (i % cols) * cw + 8, Math.floor(i / cols) * ch + 18); i++ }
+    for (let k = 0; k < 400 && (f.current || k < 70); k++) step()
+  }
+  document.body.innerHTML = ''; document.body.style.overflow = 'auto'; sheet.style.display = 'block'; sheet.style.width = sheet.width + 'px'; sheet.style.height = 'auto'; document.body.append(sheet); window.S = s; window.F = f; document.title = 'ready'; throw 'sheet done'
+}
 const w = innerWidth, h = innerHeight; s.stage.resize(w, h, +(q.get('dpr') || 1)); s.setDetail(+(q.get('detail') || 1))
 const cam = s.stage.camera; cam.fov = +(q.get('fov') || 34); cam.position.set(+(q.get('x') || 0), +(q.get('y') || 0), +(q.get('z') || 78)); cam.lookAt(+(q.get('tx') || 0), +(q.get('ty') || -3), 6)
 const P = JSON.parse(q.get('w') || '{}'); for (const k in P) { if (k in s.head.weights) s.head.weights[k] = P[k]; else { s.head.weights[k + '_L'] = P[k]; s.head.weights[k + '_R'] = P[k] } }
 const base = { mouthSmile: .85, cheekSquint: .7, browInnerUp: .35, browOuterUp: .25, eyeSquint: .42, mouthDimple: .4, mouthUpperUp: .12 }; if (!q.has('raw')) for (const k in base) for (const e of ['_L', '_R']) if (!(k in P)) s.head.weights[k + e] = base[k]
 if (q.get('ry')) s.headRot.y = +q.get('ry'); if (q.get('rx')) s.headRot.x = +q.get('rx')
 s.head.local.uFlush.value = .6
+const props = new Props(s); props.setChild('Sparkle'); window.P = props
+if (q.get('elf')) { const e = new Elves(s); e[q.get('elf')](1, q.get('carry') !== '0'); s.stage.camera.updateMatrixWorld(); const n = +(q.get('et') || 1); for (let i = 0; i < n * 60; i++) e.update(1 / 60) }
+if (q.has('show')) { const M = (await import('three')).Matrix4; props.place('list', new M().makeTranslation(-22, -30, 45)); props.place('book', new M().makeTranslation(20, -30, 45)); props.setBook(1); props.setCheck(1) }
 s.update(); s.stage.render(+(q.get('t') || 3)); s.stage.render(+(q.get('t') || 3)); window.S = s; document.title = 'ready'
 </script>
