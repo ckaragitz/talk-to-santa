@@ -194,15 +194,20 @@ def scalp(head, L, H, n):
     return strands_from_guides(gP, gC, P, vid, .34, 0, (.20, 2.8), (.10, 1.3), .15, sub=.45), vid
 
 
-def fur(P, N, length, segs=4, flow=(0, -.25, 0), curl=.22, clump=8, lay=.45):
+def fur(P, N, length, segs=4, flow=(0, -.25, 0), curl=.22, clump=8, lay=.45, spread=.42):
     """Short plush fur on arbitrary surface samples."""
     n = len(P); t = np.linspace(0, 1, segs + 1)
-    d = unit(N + rng.normal(0, .42, N.shape) + np.asarray(flow))
+    d = unit(N + rng.normal(0, spread, N.shape) + np.asarray(flow))
     L = length * rng.uniform(.55, 1.15, n)
     C = P[:, None] + d[:, None] * (L[:, None] * t[None])[..., None] + (np.asarray(flow) * lay * L[:, None])[:, None] * (t ** 2)[None, :, None]
     tree = cKDTree(P); g = rng.choice(n, max(1, n // clump), replace=False); _, i = cKDTree(P[g]).query(P)
-    C += (C[g[i]] - C) * (.62 * t ** 1.1)[None, :, None]
+    C += (C[g[i]] - C) * (.45 * t ** 1.1)[None, :, None]
     return wave(C, np.full(n, curl * length) * rng.uniform(.3, 1.3, n), np.full(n, length * 1.5), rng.uniform(0, 6.28, n), 1.0)
+
+
+def barber(C):
+    """Trim the beard to a full, rounded shape instead of a point."""
+    lim = -25.4 + .022 * C[..., 0] ** 2 + rng.uniform(-1.6, 1.2, (len(C), 1)); C = C.copy(); y = C[..., 1]; C[..., 1] = np.where(y < lim, lim + (y - lim) * .22, y); return C
 
 
 def drape(C, amount=1.0):
@@ -283,15 +288,15 @@ def main():
     head = Head(F); G = []
 
     def add(name, C, vid, **k): G.append(dict(name=name, C=C.astype(np.float32), vid=np.asarray(vid), **k))
-    C, v = beard(head, L, 30000); C = drape(C); add('beard', C, v, width=.026, chest=1)
+    C, v = beard(head, L, 30000); C = drape(barber(C)); add('beard', C, v, width=.026, chest=1)
     C, v = moustache(head, L, 6000); add('moustache', C, v, width=.024)
     C, v = scalp(head, L, H, 11000); add('hair', C, v, width=.026, chest=.6)
     C, v = brows(head, L, 1500); add('brows', C, v, width=.020)
     C, v = lashes(F); add('lashes', C, v, width=.018)
     bv, bf, _ = H['band']; P, N = tube_samples(bv, bf, 26000)
     c = np.array([0, H['plane'][0] - 1.5, H['cz']]); N *= np.sign(((P - bv.mean(0)) * N).sum(1).mean())
-    add('band', fur(P, N, 2.5, curl=.20, flow=(0, -.12, 0)), np.full(len(P), 65535), width=.042)
-    n = 13000; d = unit(rng.normal(0, 1, (n, 3))); add('pom', fur(H['pom'] + d * H['pomR'] * .74, d, 2.5, curl=.2, flow=(0, -.12, 0)), np.full(n, 65535), width=.042, bone=3)
+    add('band', fur(P, N, 2.2, curl=.13, flow=(0, -.22, 0), clump=5, spread=.26), np.full(len(P), 65535), width=.042)
+    n = 13000; d = unit(rng.normal(0, 1, (n, 3))); add('pom', fur(H['pom'] + d * H['pomR'] * .74, d, 2.3, curl=.13, flow=(0, -.2, 0), clump=5, spread=.26), np.full(n, 65535), width=.042, bone=3)
     occlusion(G, solids=np.concatenate([head.V[head.V[:, 1] > -12], H['V'][::3]]))
     for g in G:                                                                    # white hair is bright all the way through
         lo = dict(moustache=.42, beard=.12, hair=.12).get(g['name'], .0); g['ao'] = lo + (1 - lo) * g['ao']; g['key'] = lo * .8 + (1 - lo * .8) * g['key']

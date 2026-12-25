@@ -49,17 +49,14 @@ def folds(V, F, W, ix, J, seed=11):
         D[i] += a * (np.exp(-(v / w) ** 2) - .85 * np.exp(-((v - 1.5 * w) / (w * .75)) ** 2)) * np.exp(-(u / l) ** 2) * np.clip((N[i] @ n) * 1.6 - .3, 0, 1)
     for s, sg in (('Left', 1), ('Right', -1)):
         A, E, H = J[s + 'Arm'], J[s + 'ForeArm'], J[s + 'Hand']
-        for P, Q, n, lo, hi in ((A, E, 34, .25, 1.02), (E, H, 30, .0, .86)):
+        for P, Q, n, lo, hi in ((A, E, 16, .52, 1.0), (E, H, 20, .0, .80)):
             ax = (Q - P) / np.linalg.norm(Q - P); x = np.cross(ax, [0, 0, 1.]); x /= np.linalg.norm(x); y = np.cross(ax, x)
             for _ in range(n):
                 k = rng.beta(2.2, 1.2) if P is A else rng.beta(1.0, 1.7); f = rng.uniform(0, 6.283); r = np.cos(f) * x + np.sin(f) * y; c = P + ax * (lo + (hi - lo) * k) * np.linalg.norm(Q - P) + r * 7; tan = np.cross(ax, r) + ax * rng.normal(0, .38)
-                crease(c, tan, rng.uniform(2.6, 5.6), rng.uniform(.65, 1.15), rng.uniform(.35, .75))
-        pit = A + np.array([-sg * 2.5, -9.5, 7.5])
-        for _ in range(22):
-            g = rng.uniform(-2.5, .55); d = np.array([-sg * np.cos(g), np.sin(g), .25]); c = pit + d * rng.uniform(3, 13); crease(c, d, rng.uniform(3.5, 7.5), rng.uniform(.8, 1.4), rng.uniform(.25, .55))
+                crease(c, tan, rng.uniform(2.6, 5.6), rng.uniform(1.0, 1.6), rng.uniform(.22, .46))
     for _ in range(46):
-        th = rng.uniform(-1.9, 1.9); y = rng.uniform(-76, -47); r = 27; c = np.array([np.sin(th) * r, y, np.cos(th) * r]); crease(c, np.array([rng.normal(0, .22), 1, 0]), rng.uniform(4, 9), rng.uniform(.8, 1.5), rng.uniform(.18, .42))
-    D *= smoothstep(-17, -23, V[:, 1]); return V + N * D[:, None], np.clip(1 + D * .95, .22, 1.0)
+        th = rng.uniform(-1.9, 1.9); y = rng.uniform(-76, -56); r = 27; c = np.array([np.sin(th) * r, y, np.cos(th) * r]); crease(c, np.array([rng.normal(0, .22), 1, 0]), rng.uniform(4, 9), rng.uniform(1.2, 2.0), rng.uniform(.14, .28))
+    D *= smoothstep(-30, -40, V[:, 1]); D = smooth(D[:, None], F, 3, .5)[:, 0]; return V + N * D[:, None], np.clip(1 + D * .8, .45, 1.0)
 
 
 def split(V, F, uv):
@@ -109,6 +106,7 @@ def main():
     bv = np.where(used & (hand < .6))[0]; t = cKDTree(V[bv]); dist, nn = t.query(CV, k=8); w = 1 / (dist + .5) ** 2; w /= w.sum(1, keepdims=True); CW = np.einsum('ij,ijk->ik', w, M[bv][nn])
     CW = smooth(CW, CF2, 8); out = {}
     ts = CW[:, [ix[b] for b in ('Spine', 'Spine1', 'Spine2', 'LeftShoulder', 'RightShoulder')]].sum(1); k = smoothstep(.30, .72, ts); CV = barrel(CV, k, 2.3); CV = smooth(CV, CF2, 14, .5, np.clip(4 * k * (1 - k) + .15, 0, 1))
+    yoke = smoothstep(-52, -40, CV[:, 1]) * smoothstep(-15.5, -18, CV[:, 1]); CV = smooth(CV, CF2, 60, .5, yoke * .9)
     CV, cav = folds(CV, CF2, CW, ix, J)
     np.savez(os.path.join(WORK, 'coat_check.npz'), V=CV, F=tri(CF2))
     fine = tri(F); BT = cKDTree(np.r_[CV, V[used]])
@@ -133,10 +131,10 @@ def main():
     def tube(path, rad, W, squash=1.0, up=None, closed=False, name=None, bone=0, density=1.0):
         path = np.asarray(path); n = len(path); tt = np.roll(path, -1, 0) - np.roll(path, 1, 0) if closed else np.gradient(path, axis=0); tt /= np.linalg.norm(tt, axis=1, keepdims=True)
         u = up - tt * (up * tt).sum(1, keepdims=True); u /= np.linalg.norm(u, axis=1, keepdims=True); v = np.cross(tt, u); K = 18; a = np.linspace(0, 2 * np.pi, K, endpoint=False)
-        lump = 1 + .05 * np.sin(np.arange(n) * 1.7)[:, None] + .04 * np.cos(np.arange(n)[:, None] * .9 + a)
+        lump = 1 + .015 * np.sin(np.arange(n) * .8)[:, None] + 0 * a
         P = path[:, None] + rad * lump[..., None] * (np.cos(a)[None, :, None] * u[:, None] * squash + np.sin(a)[None, :, None] * v[:, None]); Nn = np.cos(a)[None, :, None] * u[:, None] / squash + np.sin(a)[None, :, None] * v[:, None]; Nn /= np.linalg.norm(Nn, axis=2, keepdims=True)
         m = n if closed else n - 1; Fc = [((i % n) * K + j, (i % n) * K + (j + 1) % K, ((i + 1) % n) * K + (j + 1) % K, ((i + 1) % n) * K + j) for i in range(m) for j in range(K)]
-        fc = np.array(Fc); A, B, C, D4 = (P.reshape(-1, 3)[fc[:, i]] for i in range(4)); area = np.linalg.norm(np.cross(B - A, D4 - A), axis=1); cnt = int(area.sum() * 24 * density); pick = rng.choice(len(fc), cnt, p=area / area.sum()); s1, s2 = rng.random((2, cnt, 1))
+        fc = np.array(Fc); A, B, C, D4 = (P.reshape(-1, 3)[fc[:, i]] for i in range(4)); area = np.linalg.norm(np.cross(B - A, D4 - A), axis=1); cnt = int(area.sum() * 30 * density); pick = rng.choice(len(fc), cnt, p=area / area.sum()); s1, s2 = rng.random((2, cnt, 1))
         bl = lambda Z: (Z[fc[pick, 0]] * (1 - s1) + Z[fc[pick, 1]] * s1) * (1 - s2) + (Z[fc[pick, 3]] * (1 - s1) + Z[fc[pick, 2]] * s1) * s2
         R, RN = bl(P.reshape(-1, 3)), bl(Nn.reshape(-1, 3)); RN /= np.linalg.norm(RN, axis=1, keepdims=True); W = np.repeat(W, K, 0) if W.ndim == 2 else np.tile(W, (n * K, 1))
         put(name, P.reshape(-1, 3), [f if closed or True else f for f in Fc], np.zeros((len(Fc) * 4, 2)), W, 1); fur.append((R, RN, bone(R) if callable(bone) else np.full(cnt, bone)))
@@ -147,7 +145,9 @@ def main():
         o_ = np.cos(th)[:, None] * x + np.sin(th)[:, None] * y; tube(cc + o_ * (rad - .3) - ax * 1.0, 2.5, e[ix[s + 'ForeArm']], 1.35 if False else 1.0, up=np.tile(ax, (44, 1)), closed=True, name=f'cuff{s[0]}', bone=sl)
     # collar: a soft roll that sits on the shoulders around the neck
     th = np.linspace(0, 2 * np.pi, 72, endpoint=False); ring = np.stack([12.4 * np.sin(th), -18.4 - 6.0 * np.clip(np.cos(th), 0, 1) ** 2 + 3.0 * np.clip(-np.cos(th), 0, 1), -3.0 + 8.8 * np.cos(th)], 1)
-    d, nn = ct.query(ring); near = CV[nn]; ring[:, 1] = np.maximum(ring[:, 1], near[:, 1] + .3)
+    d, nn = ct.query(ring); near = CV[nn]; lift = np.maximum(near[:, 1] + .2 - ring[:, 1], 0)
+    for _ in range(30): lift = (np.roll(lift, 1) + 2 * lift + np.roll(lift, -1)) / 4
+    ring[:, 1] += lift
     tube(ring, 3.5, e[ix['Spine2']], up=np.tile([0., 1., 0.], (72, 1)), closed=True, name='collar', bone=4, density=.8)
     # centre trim follows the simulated surface down the tummy
     ys = np.linspace(-17.5, -80, 90); fr = CV[(np.abs(CV[:, 0]) < 1.6) & (CV[:, 2] > 0)]; z = np.array([fr[np.argsort(np.abs(fr[:, 1] - y))[:8]][:, 2].max() for y in ys]); z = np.convolve(np.pad(z, 6, 'edge'), np.ones(13) / 13, 'valid')
@@ -172,9 +172,9 @@ def main():
     bones = [dict(name=b, parent=BONES.index(Y['P'][b]) if Y['P'][b] else -1, head=J[b].tolist()) for b in BONES]
     pickle.dump(dict(meshes=out, bones=bones), open(os.path.join(WORK, 'body.pkl'), 'wb'))
     from hair import fur as grow
-    fur = [(a[k], b[k], c[k]) for a, b, c in fur for k in [~((np.abs(a[:, 1] + 61) < 4.5) & (np.abs(a[:, 0]) < 7)) & ~((a[:, 1] > -24.5) & (np.abs(a[:, 0]) < 9) & (a[:, 2] > 0))]]
+    fur = [(a[k], b[k], c[k]) for a, b, c in fur for k in [~((np.abs(a[:, 1] + 61) < 4.5) & (np.abs(a[:, 0]) < 7)) & ~((a[:, 1] > -20.5) & (np.abs(a[:, 0]) < 9) & (a[:, 2] > 0))]]
     R = np.concatenate([x[0] for x in fur]); Nn = np.concatenate([x[1] for x in fur]); B = np.concatenate([x[2] for x in fur]); pm = rng.permutation(len(R)); R, Nn, B = R[pm], Nn[pm], B[pm]
-    C = grow(R, Nn, 2.5, curl=.22, flow=(0, -.14, 0)).astype(np.float32); m = C.shape[1]
+    C = grow(R, Nn, 2.1, curl=.13, flow=(0, -.30, 0), clump=5, spread=.24).astype(np.float32); m = C.shape[1]
     d, _ = BT.query(R + Nn * 2.2); A = np.clip(d / 2.2, 0, 1)[:, None] * np.linspace(.62, 1, m)[None]; Kd = np.array([-.5, .6, .62]) / np.linalg.norm([-.5, .6, .62]); key = np.clip((Nn @ Kd)[:, None] * .75 + .4, .05, 1) * A
     pickle.dump([dict(name='suitfur', C=C, vid=np.full(len(C), 65535), width=.044, bones=B, ao=A, key=key)], open(os.path.join(WORK, 'bodyfur.pkl'), 'wb')); print('fur', C.shape)
 

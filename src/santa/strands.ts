@@ -161,7 +161,7 @@ void main() {
     alb = vec3(.34, .27, .21);
   #endif
   #ifdef UNDER
-    float an = atan(vQ.x, vQ.z + 3.) * 11.; float st = vn(vec2(an * 3.1 + vQ.y * .12, vQ.y * .16)) * .5 + vn(vec2(an * 8. - vQ.y * .2, vQ.y * .3)) * .5; alb *= .70 + .28 * st; ao *= .62 + .42 * st; key *= .55 + .45 * st;
+    float an = atan(vQ.x, vQ.z + 3.) * 11.; float st = vn(vec2(an * 3.1 + vQ.y * .12, vQ.y * .16)) * .5 + vn(vec2(an * 8. - vQ.y * .2, vQ.y * .3)) * .5; alb *= .60 + .26 * st; ao *= .62 + .42 * st; key *= .55 + .45 * st;
   #endif
   float sh = shadowAt(vP, N, .012); key = min(key * 1.35, 1.) * mix(1., sh, .35);
   float thin = smoothstep(.12, .75, ao);
