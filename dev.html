@@ -1,0 +1,14 @@
+<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0;background:#000;height:100%;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three'
+import { Santa } from '/src/santa/santa.ts'
+const q = new URLSearchParams(location.search), c = document.getElementById('c')
+const s = await Santa.load(c)
+const w = innerWidth, h = innerHeight; s.stage.resize(w, h, +(q.get('dpr') || 1)); s.setDetail(+(q.get('detail') || 1))
+const cam = s.stage.camera; cam.fov = +(q.get('fov') || 34); cam.position.set(+(q.get('x') || 0), +(q.get('y') || 0), +(q.get('z') || 78)); cam.lookAt(+(q.get('tx') || 0), +(q.get('ty') || -3), 6)
+const P = JSON.parse(q.get('w') || '{}'); for (const k in P) { if (k in s.head.weights) s.head.weights[k] = P[k]; else { s.head.weights[k + '_L'] = P[k]; s.head.weights[k + '_R'] = P[k] } }
+const base = { mouthSmile: .85, cheekSquint: .7, browInnerUp: .35, browOuterUp: .25, eyeSquint: .42, mouthDimple: .4, mouthUpperUp: .12 }; if (!q.has('raw')) for (const k in base) for (const e of ['_L', '_R']) if (!(k in P)) s.head.weights[k + e] = base[k]
+if (q.get('ry')) s.headRot.y = +q.get('ry'); if (q.get('rx')) s.headRot.x = +q.get('rx')
+s.head.local.uFlush.value = .6
+s.update(); s.stage.render(+(q.get('t') || 3)); s.stage.render(+(q.get('t') || 3)); window.S = s; document.title = 'ready'
+</script>

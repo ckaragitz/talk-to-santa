@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.asset-work
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
+__pycache__/
