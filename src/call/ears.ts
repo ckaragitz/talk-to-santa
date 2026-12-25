@@ -25,7 +25,7 @@ export class Ears {
     try {
       token ??= (await call<{ ears: string }>('ears', { token: callToken })).ears
       const q = new URLSearchParams({ model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'turn_prediction', end_of_turn_silence_ms: '900', eager_end_of_turn_threshold: '0.6', filter_background_audio: 'true', no_verbatim: 'true' }); for (const t of terms) q.append('keyterms', t)
-      const ws = (this.ws = new WebSocket(`${this.url}?${q}`)); let ok = false; const slow = setTimeout(() => { if (!ok) ws.close() }, 6000)
+      const ws = (this.ws = new WebSocket(`${this.url}?${q}`)); let ok = false; const slow = setTimeout(() => { if (!ok) ws.close() }, 5000)
       ws.onmessage = (e) => { let m: any; try { m = JSON.parse(e.data) } catch { return } const t = String(m.text ?? '').trim()
         switch (m.message_type) {
           case 'session_started': { ok = true; clearTimeout(slow); this.tries = 0; const r = this.rec; this.rec = null; r?.abort?.(); this.on.state(true); break } // the good ears are back
@@ -39,7 +39,7 @@ export class Ears {
   }
   private retry(callToken: string, terms: string[], was: boolean) {
     if (this.shut) return
-    if (!was) this.tries++; if (this.tries >= 3 && !this.browserEars()) this.on.state(false)
+    if (!was) this.tries++; if (this.tries >= 2 && !this.browserEars()) this.on.state(false)
     setTimeout(() => void this.connect(null, callToken, terms), Math.min(8000, 250 * 2 ** this.tries)) // never give up while the call lasts
   }
   /** If the good ears are unreachable, use the ones built into the browser. */

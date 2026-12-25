@@ -86,9 +86,13 @@ function notes() { $('note').textContent = muted ? 'Santa cannot hear you. Hold 
 function setMuted(m: boolean) { muted = m; talk?.setMuted(m); $('mute').setAttribute('aria-pressed', String(m)); $('mute').setAttribute('aria-label', m ? 'Hold to unmute' : 'Hold to mute'); notes() }
 function showCamera(on: boolean) { const v = stream?.getVideoTracks() ?? []; v.forEach((t) => { t.enabled = on }); $('self').toggleAttribute('data-off', !on || !v.length); $('video').setAttribute('aria-pressed', String(!on)); $('video').setAttribute('aria-label', on ? 'Turn camera off' : 'Turn camera on') }
 /** Little fingers tap everything, so the important buttons want a long press. A keyboard or switch works at once. */
+/** The finger is still down when a held button acts. Letting go must not press whatever has appeared underneath, such as "Call again". */
+let finger = false; addEventListener('click', (e) => { if (finger && e.detail) { e.preventDefault(); e.stopImmediatePropagation() } }, true)
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { if (finger) setTimeout(() => { finger = false }, 350) }, true)
+addEventListener('pointerdown', () => { finger = false }, true)
 function hold(b: HTMLElement, go: () => void) {
   let t0 = 0, raf = 0; const stop = () => { t0 = 0; cancelAnimationFrame(raf); b.style.setProperty('--k', '0%') }
-  const step = () => { const k = (performance.now() - t0) / 750; b.style.setProperty('--k', `${Math.min(100, k * 100)}%`); if (k >= 1) { stop(); go() } else raf = requestAnimationFrame(step) }
+  const step = () => { const k = (performance.now() - t0) / 750; b.style.setProperty('--k', `${Math.min(100, k * 100)}%`); if (k >= 1) { stop(); finger = true; go() } else raf = requestAnimationFrame(step) }
   b.addEventListener('pointerdown', (e) => { if (e.button || t0) return; t0 = performance.now(); raf = requestAnimationFrame(step) }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop); b.addEventListener('contextmenu', (e) => e.preventDefault()); b.addEventListener('click', (e) => { if (e.detail === 0) go() })
 }
 glass.addEventListener('pointerdown', () => { if (body.dataset.screen === 'live') { chrome(); void sound?.resume() } }); addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheet.open) done(); shut() } if (body.dataset.screen === 'live') chrome() })
