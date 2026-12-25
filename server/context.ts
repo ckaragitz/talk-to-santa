@@ -31,7 +31,7 @@ export function opening(c: Child, tz: unknown, laughed = false, date?: Date) {
     c.wished?.length && `Wished for (do not promise): ${quoted(c.wished)}`,
     c.about && `From the grown-up: ${c.about}`,
   ].filter(Boolean)
-  return `<now>${now(tz, date)}</now>\n<setup>\n${s.join('\n')}\n</setup>\n<note>The video call has just connected and you can see each other. Say hello first. Be thrilled. Two short sentences at most.${laughed ? ' You are already laughing "Ho ho ho!" as the picture comes on, so do not begin with it.' : ''}</note>`
+  return `<now>${now(tz, date)}</now>\n<setup>\n${s.join('\n')}\n</setup>\n<note>The video call has just connected. Say hello first. Be cheerful, greet the whole family, and keep it to two short sentences.${laughed ? ' You are already laughing "Ho ho ho!" as the picture comes on, so do not begin with it.' : ''}</note>`
 }
 
 export type Heard = { kind: 'said' | 'babble' | 'quiet' | 'note' | 'ending'; text?: string }
@@ -41,6 +41,6 @@ export function turn(h: Heard): string {
     case 'babble': return '<child_says>(happy babble, no clear words)</child_says>'
     case 'quiet': return '<quiet/>'
     case 'note': return `<note>${plain(h.text, 400)}</note>`
-    case 'ending': return '<note>The call is ending now. Say a short, loving goodbye.</note>'
+    case 'ending': return '<note>The call is ending now. Say a short, cheerful goodbye to the whole family.</note>'
   }
 }

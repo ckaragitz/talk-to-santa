@@ -251,7 +251,7 @@ export class Performance {
     }
     // ---- body: breath, laughter that travels from belly to shoulders to beard
     const br = sin(t * 1.55), breath = br * (this.laugh ? 0.4 : 1); this.laughPhase += dt * 27; const ho = Math.max(0, sin(this.laughPhase)) * this.laugh
-    const lean = this.lean.to(this.leanGoal + (this.mode === 'listening' ? 0.035 + 0.03 * this.childVoice : 0), dt), B = s.body
+    const lean = this.lean.to(this.leanGoal + 0, dt), B = s.body
     B.bone('Spine').rotation.set(lean + 0.004 * breath - 0.012 * ho, this.twist * 0.6 + 0.012 * sin(t * 0.37), this.twist * 0.25 + 0.007 * sin(t * 0.29 + 1)); B.bone('Spine').position.y = s.asset.meta.bones![0].head[1] + 0.16 * breath + this.bob + 0.75 * ho
     B.bone('Spine2').rotation.set(-0.010 * breath + 0.018 * ho, this.twist * 0.6, 0)
     for (const [n, m] of [['LeftShoulder', 1], ['RightShoulder', -1]] as const) { const h = m > 0 ? this.L.s[1].x : this.R.s[1].x; B.bone(n).rotation.z = m * (0.018 * breath + 0.05 * ho + 0.16 * sm(h, -26, -4)) }

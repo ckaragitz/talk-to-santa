@@ -3,19 +3,19 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { definition } from '../server/santa.ts'
 
-export interface World { url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean; hang?: number }; callsToday: number; agents: any[]; environments: any[]; delay: number; voiceStatus: (model: string) => number; /** largest random network delay (ms) for messages; whether sent messages are echoed on the stream */ lag: number; echoes: boolean; /** count new sessions towards today's calls */ countCreated: boolean; voiceLimit: number; voicePeak: number }
+export interface World { oldCalls: any[]; badPictures?: boolean; url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean; hang?: number }; callsToday: number; agents: any[]; environments: any[]; delay: number; voiceStatus: (model: string) => number; /** largest random network delay (ms) for messages; whether sent messages are echoed on the stream */ lag: number; echoes: boolean; /** count new sessions towards today's calls */ countCreated: boolean; voiceLimit: number; voicePeak: number }
 const read = async (r: IncomingMessage) => { const c: Buffer[] = []; for await (const d of r) c.push(d as Buffer); const s = Buffer.concat(c).toString(); return s ? JSON.parse(s) : {} }
 
 export async function world(port = 0): Promise<World> {
   const seen: World['seen'] = { created: [], sent: [], tts: [], interrupts: 0, calls: [] }, streams = new Map<string, Set<ServerResponse>>(), live = new Map<string, { stop: boolean }>(); let n = 0
-  const w: World = { url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, agents: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: definition().metadata }], environments: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], delay: 4, voiceStatus: () => 200, lag: 0, echoes: true, countCreated: false, voiceLimit: 3, voicePeak: 0 }
+  const w: World = { oldCalls: [], url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, agents: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: definition().metadata }], environments: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], delay: 4, voiceStatus: () => 200, lag: 0, echoes: true, countCreated: false, voiceLimit: 3, voicePeak: 0 }
   let talking = 0
   const past = new Map<string, any[]>(), lines = new Map<string, Promise<void>>(), sid0 = (m: RegExpExecArray) => m[1]
   /** One turn, in the documented order: running, the message taken up, previews, the finished message, idle. */
   async function turn(sid: string, ev: any, put: (e: any) => void) {
     const me = { stop: false }, rest = () => new Promise((f) => setTimeout(f, w.delay)); live.set(sid, me); await rest()
     put({ type: 'session.status_running', id: 'r' + ++n }); if (w.echoes) put({ ...ev, processed_at: new Date().toISOString() })
-    const out = w.script(ev.content[0].text), o = typeof out === 'string' ? { text: out } : out as any, mid = `sevt_m${++n}`; await rest()
+    const out = w.script(ev.content.at(-1).text), o = typeof out === 'string' ? { text: out } : out as any, mid = `sevt_m${++n}`; await rest()
     if (o.error) { put({ type: 'session.error', id: 'x' + n, error: { type: 'overloaded_error', message: 'busy', retry_status: { type: 'exhausted' } } }); live.delete(sid); return }
     if (o.text && !me.stop) {
       put({ type: 'event_start', event: { type: 'agent.message', id: mid } }); const parts = o.text.match(/[\s\S]{1,7}/g)!, keep = parts.length - (o.drop ?? 0)
@@ -34,13 +34,15 @@ export async function world(port = 0): Promise<World> {
       if (b.version !== old.version) return json({ error: { type: 'conflict_error', message: 'version' } }, 409)
       Object.assign(old, b, { version: old.version + 1, metadata: { ...old.metadata, ...b.metadata } }); return json(old)
     }
+    if (p === '/v1/sessions' && u.searchParams.has('created_at[lt]')) return json({ data: w.oldCalls, next_page: null, prev_page: null, has_more: false })
+    if (/^\/v1\/sessions\/[^/]+$/.test(p) && req.method === 'DELETE') { const id = p.split('/')[3]; w.oldCalls = w.oldCalls.filter((x) => x.id !== id); return json({ id, type: 'session_deleted' }) }
     if (p === '/v1/sessions' && req.method === 'GET') return json({ data: Array.from({ length: w.callsToday + (w.countCreated ? seen.created.length : 0) }, (_, i) => ({ id: 'old' + i })), next_page: null, prev_page: null, has_more: false })
     if (p === '/v1/sessions') { const b = await read(req); seen.created.push(b); return json({ id: `sesn_${++n}`, status: 'idle' }) }
     let m = /^\/v1\/sessions\/([^/]+)\/events\/stream$/.exec(p)
     if (m) { const sid = m[1]; res.writeHead(200, { 'content-type': 'text/event-stream' }); res.flushHeaders(); res.write(': hi\n\n'); if (!streams.has(sid)) streams.set(sid, new Set()); streams.get(sid)!.add(res); req.on('close', () => streams.get(sid)?.delete(res)); return }
     m = /^\/v1\/sessions\/([^/]+)\/events$/.exec(p)
     if (m && req.method === 'POST') {
-      const sid = m[1], b = await read(req); seen.sent.push({ sid, events: b.events }); if (w.lag) await new Promise((f) => setTimeout(f, Math.random() * w.lag))
+      const sid = m[1], b = await read(req); if (w.badPictures && b.events.some((e: any) => e.content?.some((c: any) => c.type === 'image'))) return json({ type: 'error', error: { type: 'invalid_request_error', message: 'Could not process image' } }, 400); seen.sent.push({ sid, events: b.events }); if (w.lag) await new Promise((f) => setTimeout(f, Math.random() * w.lag))
       const put = (e: any) => { if (e.id && e.type !== 'user.interrupt') { const h = past.get(sid) ?? []; past.set(sid, [...h.filter((x) => x.id !== e.id), e]) } for (const s of streams.get(sid) ?? []) s.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`) }
       const evs = b.events.map((e: any) => ({ ...e, id: `sevt_${++n}`, processed_at: null })); json({ data: evs })
       for (const ev of evs) {

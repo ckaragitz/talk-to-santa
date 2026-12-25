@@ -22,14 +22,24 @@ export async function callsToday(agent: string, stopAt: number) {
   return n
 }
 
-const newCall = async (agent: string, environment: string) => (await claude().beta.sessions.create({ agent, environment_id: environment, title: 'Santa call', metadata: { app: APP, kind: process.env.SANTA_REHEARSAL ? 'test' : 'call' }, budget: { type: 'limit', max_list_cost: { amount: String(config.callCents), currency: 'USD' } } })).id
+/** Only for measuring: with SANTA_COMPARE set, a call may ask for one of these minds instead of Santa's usual one. */
+const MINDS: Record<string, any> = { opus: { id: 'claude-opus-5-6', effort: 'low' }, opusfast: { id: 'claude-opus-5-5', effort: 'low', speed: 'fast' }, sonnet: { id: 'claude-sonnet-5-6', effort: 'low' }, haiku: { id: 'claude-haiku-5-5', effort: 'low' } }
+const newCall = async (agent: string, environment: string, mind?: unknown) => (await claude().beta.sessions.create({ agent: process.env.SANTA_COMPARE && typeof mind === 'string' && Object.hasOwn(MINDS, mind) ? { type: 'agent_with_overrides', id: agent, model: MINDS[mind] } : agent, environment_id: environment, title: 'Santa call', metadata: { app: APP, kind: process.env.SANTA_REHEARSAL ? 'test' : 'call' }, budget: { type: 'limit', max_list_cost: { amount: String(config.callCents), currency: 'USD' } } })).id
 let turnstile: Promise<unknown> = Promise.resolve()
 /** One at a time, so that ringing on many devices at once cannot slip past the daily limit. */
-export function startCall(): Promise<string | null> {
+export function startCall(mind?: unknown): Promise<string | null> {
   const go = turnstile.then(async () => {
     const { agent, environment } = await santaIds()
-    return (await callsToday(agent, config.callsPerDay)) >= config.callsPerDay ? null : newCall(agent, environment)
+    return (await callsToday(agent, config.callsPerDay)) >= config.callsPerDay ? null : newCall(agent, environment, mind)
   }); turnstile = go.catch(() => {}); return go
+}
+
+/** Calls hold a child's words and camera stills. They are deleted as soon as they no longer count towards the daily limit. */
+export async function tidy(most = 60) {
+  const { agent } = await santaIds(), old: string[] = []
+  for await (const s of claude().beta.sessions.list({ agent_id: agent, 'created_at[lt]': new Date(Date.now() - 864e5).toISOString(), include_archived: true, limit: 100 })) if (s.metadata?.app === APP && old.push(s.id) >= most) break
+  let n = 0; for (const id of old) try { await claude().beta.sessions.delete(id); n++ } catch (e) { console.error('a finished call could not be deleted:', (e as Error).message) }
+  return n
 }
 
 export const interrupt = (sid: string) => claude().beta.sessions.events.send(sid, { events: [{ type: 'user.interrupt' }] }, { timeout: 9000 }).catch(() => {})
@@ -43,16 +53,18 @@ export const wait = { settle: 1200, answer: 11_000, poll: 600 }
  * Send one turn and yield Santa's reply, sentence by sentence, as it is written.
  * It never relies on one exact order of events, because silence is the worst thing that can happen: every wait has an end.
  */
-export async function* reply(sid: string, text: string, o: { signal: AbortSignal; afterInterrupt?: boolean; onFirst?: () => void }): AsyncGenerator<Line> {
-  const ev = claude().beta.sessions.events, words = { type: 'user.message' as const, content: [{ type: 'text' as const, text }] }
+export async function* reply(sid: string, text: string, o: { signal: AbortSignal; afterInterrupt?: boolean; see?: string; onFirst?: () => void; mark?: (k: string) => void }): AsyncGenerator<Line> {
+  const ev = claude().beta.sessions.events, said = { type: 'text' as const, text }
+  const plainly = { type: 'user.message' as const, content: [said] }, words = o.see ? { type: 'user.message' as const, content: [{ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: o.see } }, said] } : plainly
   // "stop" and the new words travel together, so a late "stop" can never silence the new answer
-  const send = async (stop: boolean) => ((await ev.send(sid, { events: stop ? [{ type: 'user.interrupt' }, words] : [words] }, { signal: o.signal, timeout: 9000, maxRetries: 1 })) as any).data?.find((e: any) => e.type === 'user.message')?.id as string | undefined
-  // listen first, then speak: anything said before the stream is open would be lost
-  const stream = await ev.stream(sid, { event_deltas: ['agent.message'] }, { signal: o.signal })
-  let mineId: string | undefined
-  try { mineId = await send(!!o.afterInterrupt) } catch (e) { stream.controller.abort(); if (e instanceof Anthropic.BadRequestError) { yield { over: 'budget' }; return } throw e }
+  const send = async (stop: boolean, words: any = plainly) => ((await ev.send(sid, { events: stop ? [{ type: 'user.interrupt' }, words] : [words] }, { signal: o.signal, timeout: 9000, maxRetries: 1 })) as any).data?.find((e: any) => e.type === 'user.message')?.id as string | undefined
+  // both at once saves a trip. Should his words ever win the race, they are still in the history (see missed)
+  const opening = ev.stream(sid, { event_deltas: ['agent.message'] }, { signal: o.signal }).then((s) => { o.mark?.('open'); return s }), sending = send(!!o.afterInterrupt, words).catch((e) => { if (o.see && e instanceof Anthropic.BadRequestError) return send(!!o.afterInterrupt); throw e }); // a picture that cannot be read is left out
+  opening.catch(() => {}); let mineId: string | undefined
+  try { mineId = await sending } catch (e) { void opening.then((s) => s.controller.abort()).catch(() => {}); if (e instanceof Anthropic.BadRequestError) { yield { over: 'budget' }; return } throw e }
+  const stream = await opening
 
-  let parser = new StageParser(), fed = new Map<string, string>(), before = '', spoke = false, cut = false
+  o.mark?.('sent'); let parser = new StageParser(), fed = new Map<string, string>(), before = '', spoke = false, cut = false
   /** ours to speak; our words were taken up; an answer came; our words are waiting in line; asked twice */
   let mine = !o.afterInterrupt, begun = false, answered = false, queued = false, again = false, held: any = null
   const lines = function* (s: Script): Generator<Line> {
@@ -70,6 +82,10 @@ export async function* reply(sid: string, text: string, o: { signal: AbortSignal
     if (full.startsWith(had) && full.length > had.length) { o.onFirst?.(); yield* lines(parser.push(full.slice(had.length))) }
     fed.delete(e.id); yield* lines(parser.push(' ')); yield* lines(parser.end())
   }
+  const missed = async () => {
+    const past: any[] = []; let found = false; for await (const e of ev.list(sid, { order: 'desc', limit: 20, types: ['user.message', 'agent.message'] }, { signal: o.signal })) { if ((found = e.id === mineId) || past.length > 20) break; past.push(e) }
+    return found ? past.reverse().find((e) => e.type === 'agent.message') : undefined
+  }
   const rest = function* (): Generator<Line> { if (fed.size) { yield* lines(parser.push(' ')); yield* lines(parser.end()); fed.clear() } }
 
   const events = (stream as AsyncIterable<any>)[Symbol.asyncIterator](); let next = events.next(), until = Date.now() + wait.answer; next.catch(() => {})
@@ -86,8 +102,7 @@ export async function* reply(sid: string, text: string, o: { signal: AbortSignal
       if (got === null || (got !== 'late' && got.done)) {
         // the line dropped: his answer is still in the history
         for (let n = 0; n < 8 && !answered && !o.signal.aborted; n++) {
-          const past: any[] = []; let found = false; for await (const e of ev.list(sid, { order: 'desc', limit: 20, types: ['user.message', 'agent.message'] }, { signal: o.signal })) { if ((found = e.id === mineId) || past.length > 20) break; past.push(e) }
-          const a = found && past.reverse().find((e) => e.type === 'agent.message'); if (a) yield* finish(a); else await new Promise((f) => setTimeout(f, wait.poll))
+          const a = await missed(); if (a) yield* finish(a); else await new Promise((f) => setTimeout(f, wait.poll))
         }
         if (!answered) yield { over: 'error' }
         return
@@ -95,8 +110,8 @@ export async function* reply(sid: string, text: string, o: { signal: AbortSignal
       const e = got === 'late' ? null : got.value; if (e) { next = events.next(); next.catch(() => {}); if (begun) until = Date.now() + wait.answer }
       const idle = e?.type === 'session.status_idle'
       if (e?.type === 'user.message' && (!mineId || e.id === mineId)) { queued = true; if (e.processed_at || !o.afterInterrupt || again) { mine = begun = true; until = Date.now() + wait.answer } }
-      else if (e?.type === 'session.status_running') { if (queued) { mine = begun = true; until = Date.now() + wait.answer } }
-      else if (e?.type === 'event_start' && e.event?.type === 'agent.message') { if (mine) { fed.set(e.event.id, ''); until = Date.now() + wait.answer } }
+      else if (e?.type === 'session.status_running') { o.mark?.('running'); if (queued) { mine = begun = true; until = Date.now() + wait.answer } }
+      else if (e?.type === 'event_start' && e.event?.type === 'agent.message') { if (mine) { o.mark?.('writing'); fed.set(e.event.id, ''); until = Date.now() + wait.answer } }
       else if (e?.type === 'event_delta' && fed.has(e.event_id) && e.delta?.content?.type === 'text') { const d = e.delta.content.text as string; if (!fed.get(e.event_id)) o.onFirst?.(); fed.set(e.event_id, fed.get(e.event_id)! + d); until = Date.now() + wait.answer; yield* lines(parser.push(d)) }
       else if (e?.type === 'agent.message') { if (mine) yield* finish(e); else if (queued) held = e }
       else if (e?.type === 'session.status_terminated') { yield { over: 'ended' }; return }
@@ -105,6 +120,7 @@ export async function* reply(sid: string, text: string, o: { signal: AbortSignal
       else if (idle && (answered || spoke)) { yield* rest(); return }
       else if (idle && !begun) { mine = true; until = Date.now() + wait.settle } // the interrupted turn has wound down: ours is next
       else if (idle || got === 'late') {
+        const a = await missed().catch(() => undefined); if (a) { yield* finish(a); return }
         // our own turn ended without a word (stopped by a late "stop", or refused): ask once more, then let the app cover for him
         if (again) { yield { over: 'error' }; return }
         again = true; begun = queued = false; mine = true; parser = new StageParser(); fed = new Map(); until = Date.now() + wait.answer; mineId = await send(false)

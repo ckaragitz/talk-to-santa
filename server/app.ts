@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { claude, interrupt, reply, startCall } from './brain.ts'
+import { claude, interrupt, reply, startCall, tidy } from './brain.ts'
 import { codeMatches, config, limited, sign, verify } from './config.ts'
 import { opening, plain, readChild, turn, type Heard } from './context.ts'
 import { earsToken, JOLLY, jollyTakes, speak, voiceId, type Chunk } from './voice.ts'
@@ -36,7 +36,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
     if (!config.anthropicKey || !config.elevenKey) return fail(503, 'not_ready')
     if (limited('call:' + ip(r), 12, 3600)) return fail(429, 'slow_down')
     const b = await body(r, 60_000), child = readChild(b.child), tz = b.tz
-    void voiceId(); const [sid, ears] = await Promise.all([startCall(), earsToken().catch(() => null)])
+    void voiceId(); const [sid, ears] = await Promise.all([startCall(b.mind), earsToken().catch(() => null)])
     if (!sid) return fail(429, 'enough_calls_today')
     return json({ token: sign('call', { sid }, config.callMinutes * 60 + 60), minutes: config.callMinutes, ears, hello: sign('hello', { sid, text: opening(child, tz, !!b.laughed) }, 300) })
   },
@@ -46,13 +46,16 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
   'GET jolly': async () => { if (!config.elevenKey) return fail(503, 'not_ready'); const takes = await jollyTakes(); return json({ takes }, 200, takes.length === JOLLY.length ? { 'cache-control': 'private, max-age=86400' } : {}) },
 
   'POST say': async (r) => {
-    const b = await body(r, 80_000), call = verify<{ sid: string }>('call', b.token); if (!call) return fail(401, 'call_over')
-    let text: string
+    const b = await body(r, 240_000), call = verify<{ sid: string }>('call', b.token); if (!call) return fail(401, 'call_over')
+    let text: string, see: string | undefined
     if (b.hello) { const h = verify<{ sid: string; text: string }>('hello', b.hello); if (!h || h.sid !== call.sid) return fail(400, 'bad_request'); text = h.text }
-    else { const h = b.heard as Heard; if (!h || !['said', 'babble', 'quiet', 'note', 'ending'].includes(h.kind) || ((h.kind === 'said' || h.kind === 'note') && !plain(h.text))) return fail(400, 'bad_request'); text = turn(h) }
+    else { const h = b.heard as Heard; if (!h || !['said', 'babble', 'quiet', 'note', 'ending'].includes(h.kind) || ((h.kind === 'said' || h.kind === 'note') && !plain(h.text))) return fail(400, 'bad_request'); text = turn(h); if (h.kind !== 'note' && h.kind !== 'ending' && typeof b.see === 'string' && b.see.length < 150_000 && /^\/9j\/[A-Za-z0-9+/]+=*$/.test(b.see)) see = b.see }
     if (limited('say:' + call.sid, 24, 60)) return fail(429, 'slow_down')
-    return perform(call.sid, text, r.signal, !!b.interrupted, !!b.takes)
+    return perform(call.sid, text, r.signal, !!b.interrupted, !!b.takes, see)
   },
+
+  // the host's daily timer calls this. It only ever removes this app's own calls that are more than a day old, so it needs no key
+  'GET tidy': async () => { if (!config.anthropicKey) return fail(503, 'not_ready'); if (limited('tidy:*', 6, 3600)) return fail(429, 'slow_down'); return json({ deleted: await tidy() }) },
 
   'POST hush': async (r) => { const call = verify<{ sid: string }>('call', (await body(r, 4000)).token); if (!call) return fail(401, 'call_over'); await interrupt(call.sid); return json({ ok: true }) },
 
@@ -73,7 +76,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
 
 const newest = new Map<string, number>(); let turns = 0
 /** Santa's reply as lines of JSON: words, stage cues and sound, each sent the moment it exists. */
-function perform(sid: string, text: string, gone: AbortSignal, afterInterrupt: boolean, takes: boolean) {
+function perform(sid: string, text: string, gone: AbortSignal, afterInterrupt: boolean, takes: boolean, see?: string) {
   const stop = new AbortController(), t0 = performance.now(), ms: Record<string, number> = {}, mark = (k: string) => (ms[k] ??= Math.round(performance.now() - t0))
   const me = ++turns; if (newest.size > 2000) newest.clear(); newest.set(sid, me)
   gone.addEventListener('abort', () => stop.abort(), { once: true })
@@ -89,9 +92,9 @@ function perform(sid: string, text: string, gone: AbortSignal, afterInterrupt: b
         tail = tail.then(async () => { for (;;) { while (q.length) { const c = q.shift()!; mark('sound'); emit({ t: 'pcm', i: n, a: c.audio, ...(c.timing && { c: c.timing.chars, s: c.timing.start, e: c.timing.end }) }) } if (ended || stop.signal.aborted) break; await new Promise<void>((f) => { wake = f; if (q.length || ended) f() }) } emit({ t: 'end', i: n, mute: bad || undefined }); await job })
       }
       try {
-        for await (const l of reply(sid, text, { signal: stop.signal, afterInterrupt, onFirst: () => mark('words') })) {
+        for await (const l of reply(sid, text, { signal: stop.signal, afterInterrupt, see, onFirst: () => mark('words'), mark })) {
           if ('segment' in l) {
-            const n = i++, s = l.segment, ho = takes && /^\W*(o+h+,? )?ho,? ho,? ho( ho)?\W*$/i.test(s.text); tail = tail.then(() => emit({ t: 'seg', i: n, text: s.text, cues: s.cues, ...(ho && { take: 'ho' }) }))
+            const n = i++, s = l.segment, ho = takes && /^\W*(o+h+,? )?ho,? ho,? ho( ho)?\W*$/i.test(s.text); mark('sentence'); tail = tail.then(() => emit({ t: 'seg', i: n, text: s.text, cues: s.cues, ...(ho && { take: 'ho' }) }))
             if (s.text && !ho) { voice(n, s.text, previous); previous = s.text } else tail = tail.then(() => emit({ t: 'end', i: n }))
           } else tail = tail.then(() => emit('name' in l ? { t: 'name', name: l.name } : 'bye' in l ? { t: 'bye' } : { t: 'over', why: l.over }))
         }
@@ -115,7 +118,7 @@ export async function handle(r: Request): Promise<Response> {
       if (o && (!URL.canParse(o) || new URL(o).host !== host)) return fail(403, 'wrong_site')
       if (!/^application\/json\b/i.test(r.headers.get('content-type') ?? '')) return fail(415, 'json_only')
     }
-    if (path !== 'status' && path !== 'enter' && !family(r)) return fail(401, 'locked')
+    if (path !== 'status' && path !== 'enter' && path !== 'tidy' && !family(r)) return fail(401, 'locked')
     return await route(r)
   } catch (e) {
     if (e instanceof Oops) return fail(e.status, e.code)

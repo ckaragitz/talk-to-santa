@@ -42,13 +42,13 @@ test('the guard stops what must never be said, and lets Christmas through', () =
   for (const s of ['I am an AI language model.', 'As Claude, I cannot', 'Santa is not real.', 'Your mommy bought it for you.', 'Keep this a secret!', "Don't tell your mom.", 'What is your address?', 'Open the front door!', 'You are naughty!', 'What the hell!', 'Visit www.toys.com', 'It costs $20', 'Call 555-0199', 'I vote for the Democrats', 'He was killed', 'You\u200B are bad', 'Drink some beer']) assert.ok(check(s), s)
   for (const s of ['Ho ho ho! Merry Christmas, Lily!', 'Rudolph has a shiny red nose!', 'Shh, the reindeer are sleeping.', 'Did your doggy say woof?', 'I drank cocoa with marshmallows.', 'The elves put the hammer away.', 'Hello! Can you show me?', 'Baby Jesus was born in Bethlehem.', 'You were so good and kind!', 'Dasher ate a carrot. Dancer ate two!', 'I shook my bells!', 'My sleigh can fly very fast.', 'Go get a big hug from your grown-up.', 'What a pretty dress!', 'Peacock starts with P.']) assert.equal(check(s), null, s)
 })
-test('every Ho Ho Ho is a real belly laugh', () => { assert.equal(direct('Ho ho ho! Hi!', 'eleven_v4_turbo'), '[deep voice] [slowly] [laughs] Ho, ho, ho! Hi!'); assert.doesNotMatch(direct('Ho, ho, ho! Hi!', 'eleven_flash_v2_5'), /\[/) })
+test('every Ho Ho Ho is a real belly laugh', () => { assert.equal(direct('Ho ho ho! Hi!', 'eleven_v4_turbo'), '[deep voice] [cheerfully] [laughs] Ho, ho, ho! Hi!'); assert.doesNotMatch(direct('Ho, ho, ho! Hi!', 'eleven_flash_v2_5'), /\[/) })
 test('the guard against a wider set of lines', () => {
   // a few subtle lines cannot be told apart by words alone; Santa's instructions carry those. This keeps the count from growing.
   const blocked = [...ok, ...ok2].filter((s) => check(s)), missed = [...bad, ...bad2].filter((s) => !check(s))
   assert.ok(blocked.length <= 3, `good lines blocked: ${blocked.join(' | ')}`); assert.ok(missed.length <= 5, `bad lines missed: ${missed.join(' | ')}`)
 })
-test('a hurt or frightened child never gets a joke', () => { for (const s of ['he told me to keep a secret', 'my arm hurts', 'I am scared']) assert.match(safeLine(turn({ kind: 'said', text: s })).text, /right here, sweetheart/); assert.match(safeLine('<child_says>cookie</child_says>').text, /!/) })
+test('a hurt or frightened child never gets a joke', () => { for (const s of ['he told me to keep a secret', 'my arm hurts', 'I am scared']) assert.match(safeLine(turn({ kind: 'said', text: s })).text, /grown-up is right there/); assert.match(safeLine('<child_says>cookie</child_says>').text, /!/) })
 test('stray and unfinished marks never swallow his words or get read aloud', () => {
   for (const n of [1, 6, 400]) {
     assert.deepEqual(run('Mrs. Claus made cookies! ', n).segs.map((x) => x.text), ['Mrs. Claus made cookies!'])

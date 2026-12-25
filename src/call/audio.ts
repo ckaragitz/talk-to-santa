@@ -76,6 +76,8 @@ export class Utterance {
   /** Keep quiet a little longer, if he has not begun. */
   hold() { if (!this.started) this.held = true }
   release() { if (this.held) { this.held = false; this.pump() } }
+  /** His first words are written, so their sound is a moment away. */
+  get coming() { return this.segs.some((s) => !!s?.text) }
   get hasSound() { return this.segs.some((s) => s?.wait.length || s?.parts.length) }
 
   /** Put whatever has arrived onto the timeline, in order, without gaps. */

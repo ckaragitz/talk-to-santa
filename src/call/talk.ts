@@ -5,7 +5,7 @@ import { call, NetError, pcm, say, type Take } from './net.ts'
 
 export interface Ticket { token: string; minutes: number; ears: string | null; hello: string }
 export type Heard = { kind: 'said' | 'babble' | 'quiet' | 'note' | 'ending'; text?: string }
-export interface Events { words(who: 'santa' | 'child', text: string): void; name(n: string): void; ended(why: 'bye' | 'budget' | 'trouble'): void; hearing(ok: boolean): void; timing(ms: Record<string, number>): void }
+export interface Events { see?(): string | undefined; words(who: 'santa' | 'child', text: string): void; name(n: string): void; ended(why: 'bye' | 'budget' | 'trouble'): void; hearing(ok: boolean): void; timing(ms: Record<string, number>): void }
 
 const clean = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}' ]/gu, ' ').split(/\s+/).filter(Boolean)
 const same = (a: string, b: string) => clean(a).join(' ') === clean(b).join(' ')
@@ -18,7 +18,7 @@ interface Turn {
 export class Talk {
   private turn: Turn | null = null; private ears: Ears; private takes = new Map<string, Take>(); private ticket: Ticket | null = null; private live = false; private over = false; private started = 0
   private recent = ''; private stoppedAt = 0; private heardAt = 0; private cutAt = 0; private since = 0; private quiets = 0; private babbled = 0; private pending = ''; /** her words that he is already answering, before their final spelling arrived */ private owed = ''
-  private bye = false; private closing = false; private last = 0; private fails = 0; private hellos = 0; private unsettled = false; private aside: Utterance | null = null; private hms = 0
+  private bye = false; private closing = false; private last = 0; private fails = 0; private hellos = 0; private unsettled = false; private aside: Utterance | null = null
   constructor(private actor: Actor, private snd: Sound, private on: Events) {
     this.ears = new Ears(snd.ctx, { partial: (t) => this.partial(t), eager: (t) => this.eager(t), resumed: () => this.resumed(), final: (t) => this.final(t), state: (ok) => on.hearing(ok) })
     actor.onSound = (s) => snd.foley(s)
@@ -35,7 +35,8 @@ export class Talk {
     const ho = this.pick('ho'); if (ho) this.interject(ho); else this.free(this.turn)
     if (stream?.getAudioTracks().length) await this.ears.open(stream, this.ticket!.ears, this.ticket!.token, ['Santa', 'Rudolph', 'reindeer', 'presents', 'cookies', 'cocoa', ...names].slice(0, 20)).catch(() => this.on.hearing(false)); else this.on.hearing(false)
   }
-  private pick(kind: string) { const a = [...this.takes.values()].filter((t) => t.id.startsWith(kind)); return a.length ? a[(Math.random() * a.length) | 0] : undefined }
+  private lastPick = ''
+  private pick(kind: string) { const a = [...this.takes.values()].filter((t) => t.id.startsWith(kind) && (kind !== 'hm' || t.id !== this.lastPick)); return a.length ? a[(Math.random() * a.length) | 0] : undefined }
   /** A short sound of his own while the real answer is on its way. */
   private interject(t: Take) {
     const u = new Utterance(this.snd, false, { cue: (n) => this.cue(n), start: () => {}, track: (m) => { this.actor.mode = 'speaking'; this.actor.speak(m, () => this.snd.now) }, words: (w) => { this.recent = (this.recent + ' ' + w).slice(-400) } })
@@ -57,7 +58,7 @@ export class Talk {
     })
     // if an earlier answer may still be running up there, this one also tells it to stop
     const interrupted = this.unsettled; this.unsettled = true; this.owed = ''
-    this.turn = t; this.ears.voiced = 0; if (this.live) this.actor.mode = 'thinking'; void this.stream(t, { token: this.ticket!.token, takes: !!this.pick('ho'), interrupted, ...body })
+    this.turn = t; this.ears.voiced = 0; if (this.live) this.actor.mode = 'thinking'; void this.stream(t, { token: this.ticket!.token, takes: !!this.pick('ho'), interrupted, ...body, see: heard && heard.kind !== 'note' && heard.kind !== 'ending' ? this.on.see?.() : undefined })
   }
   private async stream(t: Turn, body: unknown) {
     let why = '', wordy = false
@@ -88,7 +89,7 @@ export class Talk {
     if (parting) this.last = 1
     t.u.close()
   }
-  private say(id: string, t: Turn) { const k = this.takes.get(id); if (k) t.u.append(k, [{ name: id === 'bye' ? 'kiss' : 'look_around', at: 0 }]) }
+  private say(id: string, t: Turn) { const k = this.takes.get(id); if (k) t.u.append(k, [{ name: id === 'bye' ? 'wave' : 'look_around', at: 0 }]) }
   /** Stop him. If the server is still working on his answer, `tell` it now, unless new words follow at once and carry the news themselves. */
   private cut(t: Turn, tell = true) { t.abort.abort(); t.u.stop(); this.aside?.stop(); this.aside = null; if (this.turn === t) this.turn = null; this.pending = ''; this.actor.hush(); this.cutAt = performance.now(); if (tell && this.unsettled && this.ticket) void call('hush', { token: this.ticket.token }).catch(() => {}) }
 
@@ -131,8 +132,8 @@ export class Talk {
     if (t) {
       t.u.update(); const wait = now - Math.max(t.at, this.started)
       if (t.spec && t.heard && wait > 900) { t.spec = false; this.owed = t.heard.text!; this.on.words('child', t.heard.text!); this.free(t) }
-      // thinking out loud beats silence, and his answer waits for the end of the "hmm"
-      if (!t.u.started && !t.hm && !this.aside && t.heard && !t.spec && wait > 1100 && t.heard.kind !== 'quiet') { const k = this.pick('hm'); if (k && this.hms++ % 3 !== 2) { t.u.hold(); this.interject(k); t.hm = this.aside } }
+      // a small sound the moment she has finished beats silence, unless his first words are already on their way
+      if (!t.u.started && !t.hm && !this.aside && t.heard && !t.spec && !t.u.coming && wait > 500 && t.heard.kind !== 'quiet') { const k = this.pick('hm'); if (k) { this.lastPick = k.id; t.u.hold(); this.interject(k); t.hm = this.aside } }
       if (!t.done && now - Math.max(t.fresh, this.started) > 9000) { t.abort.abort(); this.unsettled = true; this.settle(t, 'error') }
       if (this.turn === t && t.u.finished) {
         this.turn = null; a.hush(); a.mode = 'listening'; if (['surprised', 'curious', 'thinking', 'sleepy'].includes(a.mood)) a.mood = 'happy'; this.since = this.stoppedAt = now; this.ears.voiced = 0

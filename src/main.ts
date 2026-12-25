@@ -5,13 +5,15 @@ import { Sound } from './call/audio.ts'
 import { call, NetError, type Take } from './call/net.ts'
 import { family, forget, remember, type View } from './call/store.ts'
 import { Smooth } from './call/smooth.ts'
+import { Snow } from './snow.ts'
 import { Talk, type Ticket } from './call/talk.ts'
+import { Eyes } from './call/eyes.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, body = document.body
 type Screen = 'loading' | 'gate' | 'ready' | 'ringing' | 'live' | 'ended'
-const screen = (s: Screen) => { body.dataset.screen = s; sizeUp() }
+const snow = new Snow($<HTMLCanvasElement>('snow')), screen = (s: Screen) => { body.dataset.screen = s; delete body.dataset.door; if (s === 'gate') snow.start(); else snow.stop(); sizeUp() }
 const SAY: Record<string, string> = {
-  wrong_code: 'That is not the family code. Try again.', slow_down: 'Too many tries. Wait a few minutes, then try again.', offline: 'No internet connection. Check it, then try again.',
+  wrong_code: 'That is not the code. Give it another try!', slow_down: 'Too many tries. Wait a few minutes, then try again.', offline: 'No internet connection. Check it, then try again.',
   not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
@@ -32,9 +34,9 @@ function sizeUp() {
   W = w; H = h; canvas.dataset.k = `${dpr}|${smooth.level}`; santa.stage.resize(w, h, dpr * LEVELS[smooth.level][0]); santa.setDetail(LEVELS[smooth.level][1])
 }
 function view(v: View) { remember({ view: v }); body.dataset.view = v; document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => { if (b !== body) b.setAttribute('aria-pressed', String(b.dataset.view === v)) }); sizeUp() }
-let before = 0, lift = 1
+let before = 0, lift = 1, unseen = 0 // behind the closed door a few pictures are enough to have him ready
 function draw(now: number) {
-  requestAnimationFrame(draw); if (!santa || !actor || document.hidden) { before = now; return }
+  requestAnimationFrame(draw); if (!santa || !actor || document.hidden || (body.dataset.screen === 'gate' && body.dataset.door !== 'open' && ++unseen > 4)) { before = now; return }
   const gap = now - before; before = now
   talk?.update(!document.hidden); actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000)
   // keep the picture smooth on any device: trade fine hair and pixels for frame rate
@@ -51,11 +53,22 @@ async function start() {
     santa = await Santa.load(canvas, '/assets/santa/', (f) => { $('track').style.width = `${Math.round(f * 100)}%` }); actor = new Performance(santa); sizeUp(); actor.props.setChild(family().name || 'You'); body.dataset.lit = ''; requestAnimationFrame(draw)
   } catch (e) { console.error(e); $('progress').textContent = 'This device could not show Santa. Try a newer browser.'; return }
   const s = await open; if (!s) { screen('ready'); $('ready-error').textContent = SAY.offline; return }
-  if (s.open || entered) ready()
+  if (entered) void comeIn(); else if (s.open) ready()
 }
-function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly').then((j) => j.takes); takes.catch(() => { takes = null }) }
+function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly?v=2').then((j) => j.takes); takes.catch(() => { takes = null }) }
 
-$<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => { e.preventDefault(); const b = $('gate-form').querySelector('button')!; b.disabled = true; $('gate-error').textContent = ''; try { await call('enter', { code: $<HTMLInputElement>('code').value }); $<HTMLInputElement>('code').value = ''; entered = true; if (santa && 'lit' in body.dataset) ready(); else screen('loading') } catch (x) { $('gate-error').textContent = explain(x) } b.disabled = false })
+/** The right code: the bell rings, the doors swing open, and there he is. */
+async function comeIn() {
+  $('gate-title').textContent = 'Ho ho ho! Come in!'; $('gate-sub').textContent = santa && 'lit' in body.dataset ? '' : 'Santa is coming to the door…'
+  if (!santa || !('lit' in body.dataset)) return // start() opens the door as soon as he is there
+  if (body.dataset.screen !== 'gate' || matchMedia('(prefers-reduced-motion: reduce)').matches) { ready(); return }
+  actor!.mood = 'excited'; actor!.play('wave'); body.dataset.door = 'open'; sound?.chime(true); sound?.foley('bells'); await new Promise((f) => setTimeout(f, 2100)); if (body.dataset.screen === 'gate') ready()
+}
+$<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const b = $('gate-form').querySelector('button')!, i = $<HTMLInputElement>('code'); if (b.disabled || entered) return; b.disabled = true; $('gate-error').textContent = ''; delete body.dataset.door; sound ??= new Sound(); void sound.resume(); sound.foley('bells')
+  try { await call('enter', { code: i.value }); i.value = ''; i.blur(); entered = true; void comeIn() } catch (x) { $('gate-error').textContent = explain(x); body.dataset.door = 'no'; snow.tumble(); i.select() }
+  b.disabled = false
+})
 
 async function ring() {
   const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''; const opener = $<HTMLButtonElement>('setup-open'); opener.disabled = true; if (sheet.open) { save(); sheet.close() }
@@ -66,16 +79,17 @@ async function ring() {
   const asked = media()
   try {
     const [t, m] = await Promise.all([ticket, asked]); stream = m; await sound.resume()
-    talk = new Talk(actor!, sound, { words: (w, x) => { if (w === 'santa') caption(x) }, name: (n) => { remember({ name: n }); actor!.props.setChild(n) }, ended: (why) => over(why), hearing: (ok) => { deafNote = ok ? '' : stream ? 'Santa cannot hear right now. Hold the dots to whisper to him.' : 'The microphone is off. Hold the dots to whisper to Santa.'; notes() }, timing: (ms) => { (window as any).santaTimings = [...((window as any).santaTimings ?? []), ms] } })
+    const eyes = new Eyes($<HTMLVideoElement>('cam'), () => family().sees && !!stream?.getVideoTracks().some((t) => t.enabled && t.readyState === 'live'))
+    talk = new Talk(actor!, sound, { see: () => eyes.still(), words: (w, x) => { if (w === 'santa') caption(x) }, name: (n) => { remember({ name: n }); actor!.props.setChild(n) }, ended: (why) => over(why), hearing: (ok) => { deafNote = ok ? '' : stream ? 'Santa cannot hear right now. Hold the dots to whisper to him.' : 'The microphone is off. Hold the dots to whisper to Santa.'; notes() }, timing: (ms) => { (window as any).santaTimings = [...((window as any).santaTimings ?? []), ms] } })
     talk.load(await Promise.race([takes ?? [], new Promise<Take[]>((q) => setTimeout(q, 2500, []))]).catch(() => [])); takes?.then((x) => talk?.load(x)).catch(() => {}); talk.prepare(t)
     const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true)
     screen('ringing'); sound.ring(); actor!.play('wave')
-  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') screen('gate'); else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
+  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; $('gate-title').textContent = 'Knock, knock!'; $('gate-sub').textContent = 'Santa is home. Who is at the door?'; screen('gate') } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
   b.disabled = opener.disabled = false
 }
 async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
 function close() { talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); muted = false; deafNote = ''; notes() }
-function over(why: 'bye' | 'budget' | 'trouble' | 'hung') { const n = family().name; close(); sound?.chime(false); $('ended-title').textContent = n ? `Merry Christmas, ${n}!` : 'Merry Christmas!'; $('ended-line').textContent = why === 'trouble' ? 'The snow is too thick for a call right now' : 'Santa went to feed the reindeer'; screen('ended'); if (actor) { actor.mood = 'happy'; actor.play('heart') } }
+function over(why: 'bye' | 'budget' | 'trouble' | 'hung') { const n = family().name; close(); sound?.chime(false); $('ended-title').textContent = n ? `Merry Christmas, ${n}!` : 'Merry Christmas!'; $('ended-line').textContent = why === 'trouble' ? 'The snow is too thick for a call right now' : 'Santa went to feed the reindeer'; screen('ended'); if (actor) { actor.mood = 'happy'; actor.play('wave') } }
 
 // ---------------------------------------------------------------- during the call
 let fade = 0, capFade = 0
@@ -124,6 +138,7 @@ const MOST = 40
 function save() { const brought = lines(field('brought').value), wished = lines(field('wished').value); $('setup-error').textContent = Math.max(brought.length, wished.length) > MOST ? `Santa can remember the first ${MOST} lines of each list.` : ''
   remember({ name: field('name').value.trim(), say: field('say').value.trim(), brought: brought.slice(0, MOST), wished: wished.slice(0, MOST), about: field('about').value.trim() }); actor?.props.setChild(family().name || 'You') }
 const sheet = $<HTMLDialogElement>('setup'); $('setup-open').onclick = () => { fill(); $('setup-error').textContent = ''; sheet.show() }; const done = () => { save(); sheet.close(); if (body.dataset.screen === 'ready') ready() }; $('setup-close').onclick = done; $('setup-form').addEventListener('submit', (e) => { e.preventDefault(); done() }); $('setup-form').addEventListener('input', save)
+{ const s = $<HTMLInputElement>('f-sees'); s.checked = family().sees; s.onchange = () => { remember({ sees: s.checked }) } }
 $('forget').onclick = () => { forget(); fill(); actor?.props.setChild('You'); $('forget').textContent = 'Forgotten' }
 let into = ''; document.querySelectorAll<HTMLButtonElement>('.photo').forEach((b) => { b.onclick = () => { into = b.dataset.for!; $<HTMLInputElement>('photo').click() } })
 $<HTMLInputElement>('photo').onchange = async (e) => {

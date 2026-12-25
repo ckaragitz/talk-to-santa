@@ -1,5 +1,5 @@
 /** Splits Santa's streamed script into spoken segments, stage cues, and things to remember. */
-export const CUES = new Set(['wave', 'laugh', 'big_laugh', 'hug', 'point_up', 'boop', 'clap', 'think', 'heart', 'surprise', 'wink', 'shh', 'kiss', 'thumbs_up', 'peekaboo', 'nod', 'shake_head', 'lean_in', 'listen', 'glasses', 'hat', 'yawn', 'dance', 'look_around', 'cocoa', 'cookie', 'wrap', 'bells', 'teddy', 'list', 'book', 'candy_cane', 'elf', 'happy', 'excited', 'gentle', 'curious', 'proud', 'surprised', 'sleepy', 'warm'])
+export const CUES = new Set(['wave', 'laugh', 'big_laugh', 'point_up', 'clap', 'think', 'surprise', 'thumbs_up', 'peekaboo', 'nod', 'shake_head', 'listen', 'glasses', 'hat', 'yawn', 'dance', 'look_around', 'cocoa', 'cookie', 'wrap', 'bells', 'teddy', 'list', 'book', 'candy_cane', 'elf', 'happy', 'excited', 'gentle', 'curious', 'proud', 'surprised', 'sleepy', 'warm'])
 
 export interface Cue { name: string; at: number }
 export interface Segment { text: string; cues: Cue[] }

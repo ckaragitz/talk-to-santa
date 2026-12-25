@@ -27,13 +27,13 @@ test('the longest present list the form allows still reaches Santa', async () =>
   const out = await post('say', { token: c.token, hello: c.hello }); assert.equal(out.status, 200); await out.text(); assert.match(w.seen.sent[0].events[0].content[0].text, /Holly/)
 })
 test('talking over Santa always gets a full answer, whatever order things arrive in', async () => {
-  w.script = (t) => (/second/.test(t) ? 'I heard the second thing you said, sweetheart!' : 'One. Two. Three. Four. Five. Six. Seven. Eight. Nine. Ten little reindeer in the snow.')
+  w.script = (t) => (/second/.test(t) ? 'I heard the second thing you said, my friend!' : 'One. Two. Three. Four. Five. Six. Seven. Eight. Nine. Ten little reindeer in the snow.')
   for (const [lag, echoes] of [[0, true], [40, true], [0, false]] as const) {
     w.lag = lag; w.echoes = echoes
     await Promise.all(Array.from({ length: 12 }, async (_, i) => {
       const token = sign('call', { sid: `race_${lag}_${echoes}_${i}` }, 600), a = new AbortController(), first = post('say', { token, heard: { kind: 'said', text: 'first' } }, {}, a.signal).then((r) => r.text()).catch(() => ''); await new Promise((f) => setTimeout(f, 20 + i * 4)); a.abort()
       const t0 = Date.now(), ls = await all(await post('say', { token, heard: { kind: 'said', text: 'second' }, interrupted: true })); await first
-      assert.match(said(ls), /I heard the second thing you said, sweetheart!/, `lag ${lag} echoes ${echoes} #${i}: ${JSON.stringify(ls.filter((l) => l.t !== 'pcm')).slice(0, 300)}`); assert.ok(Date.now() - t0 < 2500)
+      assert.match(said(ls), /I heard the second thing you said, my friend!/, `lag ${lag} echoes ${echoes} #${i}: ${JSON.stringify(ls.filter((l) => l.t !== 'pcm')).slice(0, 300)}`); assert.ok(Date.now() - t0 < 2500)
     }))
   }
 })
@@ -46,7 +46,7 @@ test('a turn that ends without a word is asked once more, then given up', async 
 test('a dropped line is picked up again without repeating or losing words', async () => { w.script = () => ({ text: 'Hello Holly! I love your red train! Choo choo!', hang: 3 }); assert.equal((await ask('drop', 'hi')).text, 'Hello Holly! I love your red train! Choo choo!') })
 test('an old answer is never repeated as a new one', async () => { await ask('old', 'hi'); w.script = () => ({ text: '', stop: 'end_turn' }); assert.doesNotMatch((await ask('old', 'again')).text, /Merry/) })
 test('one stuck voice request does not hold up the call', async () => {
-  patience.speech = 250; let n = 0; const real = w.voiceStatus; w.voiceStatus = () => (n++ === 1 ? -1 : 200); w.script = () => 'Hello there my dear little friend! I love all of this soft white snow so very much! Do you like warm chocolate cookies with sprinkles on top?'
+  patience.speech = 250; let n = 0; const real = w.voiceStatus; w.voiceStatus = () => (n++ === 1 ? -1 : 200); w.script = () => 'Hello there my jolly little friend! I love all of this soft white snow so very much! Do you like warm chocolate cookies with sprinkles on top?'
   const ls = await all(await post('say', { token: sign('call', { sid: 'stuck' }, 600), heard: { kind: 'said', text: 'hi' } })); w.voiceStatus = real
   assert.equal(ls.at(-1).t, 'done'); assert.equal(ls.filter((l) => l.t === 'end' && l.mute).length, 1); assert.ok(ls.some((l) => l.t === 'pcm' && l.i === 2))
 })

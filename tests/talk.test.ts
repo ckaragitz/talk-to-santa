@@ -30,7 +30,7 @@ function call(o: { takes?: boolean } = {}) {
 }
 const run = async (t: any, secs: number, each?: () => void) => { for (let i = 0; i < secs * 20; i++) { clock += 50; for (const x of timers.filter((x) => x.at <= clock)) { timers.splice(timers.indexOf(x), 1); x.f() } for (let k = 0; k < 6; k++) await breathe(); each?.(); t.update(true) } }
 const started = async (o = {}) => { const t = call(o); await run(t, 1); await t.answer(null, []); await run(t, 5); assert.equal(t.listening, true); asked = []; playing = []; return t }
-beforeEach(() => { asked = []; hushes = 0; playing = []; ended = []; heardOk = []; timers.length = 0; plan = () => ({ lines: line('Merry Christmas, sweetheart! Do you love your teddy?') }) })
+beforeEach(() => { asked = []; hushes = 0; playing = []; ended = []; heardOk = []; timers.length = 0; plan = () => ({ lines: line('Merry Christmas, everybody! Do you love your teddy?') }) })
 const said = () => asked.filter((a) => a.heard).map((a) => a.heard.text ?? a.heard.kind)
 
 test('he laughs, then greets, without talking over himself', async () => { const t = call(); await run(t, 1); await t.answer(null, []); await run(t, 5); assert.equal(playing.length, 2); assert.ok(playing[1].from >= playing[0].to - 0.01); assert.equal(asked.length, 1); t.hangUp() })
@@ -44,7 +44,7 @@ test('a reply that hangs is covered for, and the call goes on', async () => {
 test('the greeting is asked for again when it fails while ringing', async () => { plan = (_b, n) => (n < 2 ? { status: 502 } : { lines: line('Hello Holly! I see a red train!') }); const t = call(); await run(t, 3); await t.answer(null, []); await run(t, 4); assert.equal(asked.filter((a) => a.hello).length, 3); assert.equal(playing.length, 2); t.hangUp() })
 test('a reply without a voice is covered for', async () => { const t = await started(); plan = () => ({ lines: [{ t: 'seg', i: 0, text: 'Hello!', cues: [] }, { t: 'end', i: 0, mute: true }, { t: 'done', ms: {} }] }); t.final('hi'); await run(t, 4); assert.ok(playing.length >= 1); t.hangUp() })
 test('three failures in a row end the call kindly', async () => { const t = await started(); plan = () => ({ status: 502 }); for (let i = 0; i < 3; i++) { t.final('hello number ' + i); await run(t, 5) } await run(t, 3); assert.deepEqual(ended, ['trouble']); t.hangUp() })
-test('one word at a time still gets an answer soon', async () => { const t = await started(); plan = () => ({ after: 1300, lines: line('What a lovely story, my dear!') }); let first = 0; const t0 = clock; for (const w of 'I got a big red train and a teddy and a doggy too'.split(' ')) { t.final(w); await run(t, 1); if (!first && playing.length > 1) first = clock } assert.ok(asked.length <= 8, `${asked.length} requests`); assert.ok(first && first - t0 < 7000, `first sound after ${first - t0}`); t.hangUp() })
+test('one word at a time still gets an answer soon', async () => { const t = await started(); plan = () => ({ after: 1300, lines: line('What a lovely story, my dear!') }); let first = 0; const t0 = clock; for (const w of 'I got a big red train and a teddy and a doggy too'.split(' ')) { t.final(w); await run(t, 1); if (!first && playing.length > 1) first = clock } const answers = playing.filter((p) => p.to - p.from > 0.9).length; assert.ok(answers >= 3 && asked.length <= 3 * (answers + 1), `${asked.length} requests, ${answers} answers`); assert.ok(first && first - t0 < 7000, `first sound after ${first - t0}`); t.hangUp() })
 test('goodbye cannot be talked out of, and always ends the call', async () => {
   let t = await started(); plan = () => ({ after: 800, lines: line('Bye bye, I love you!') }); t.hurry(); await run(t, 0.3); t.partial('no'); t.final('no no'); t.eager('wait'); await run(t, 6); assert.deepEqual(said(), ['ending']); assert.deepEqual(ended, ['bye']); t.hangUp()
   ended = []; t = await started(); plan = () => ({ status: 502 }); t.hurry(); await run(t, 7); assert.deepEqual(ended, ['bye']); t.hangUp()
@@ -63,3 +63,7 @@ for (const busy of [true, false]) test(`talking over him stops him (his answer $
   assert.deepEqual(said().slice(0, 2), ['tell a story', 'look at my truck']); assert.ok(!said().includes('ball')); assert.equal(asked[1].interrupted, busy); t.hangUp()
 })
 test('hanging up right after goodbye does not end the next call', async () => { const t = await started(); plan = () => ({ lines: [...line('Bye bye!').slice(0, 3), { t: 'bye' }, { t: 'done', ms: {} }] }); t.final('bye santa'); await run(t, 2); t.hangUp(); await run(t, 3); assert.deepEqual(ended, []) })
+test('he reacts at once when the answer needs a moment, and not when it is already coming', async () => {
+  const t = await started(); plan = () => ({ after: 1600, lines: line('I love trains!') }); const t0 = clock / 1000; t.final('i got a train'); await run(t, 5); const p = [...playing].sort((a, b) => a.from - b.from); assert.equal(p.length, 2); assert.ok(p[0].from - t0 < 0.8, `first sound after ${p[0].from - t0}`); assert.ok(p[1].from >= p[0].to - 0.01)
+  playing = []; plan = () => ({ after: 300, lines: line('I love trains!') }); t.final('choo choo'); await run(t, 3); assert.equal(playing.length, 1); t.hangUp()
+})
