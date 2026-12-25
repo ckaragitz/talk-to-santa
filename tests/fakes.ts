@@ -3,24 +3,25 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { definition } from '../server/santa.ts'
 
-export interface World { url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean; hang?: number }; callsToday: number; agents: any[]; environments: any[]; delay: number; voiceStatus: (model: string) => number; /** largest random network delay (ms) for messages; whether sent messages are echoed on the stream */ lag: number; echoes: boolean; /** count new sessions towards today's calls */ countCreated: boolean; voiceLimit: number; voicePeak: number }
+export interface World { /** an interrupted answer still arrives whole */ finishAnyway?: boolean; openDelay: number; startDelay: number; retrying: number; filterAgent: boolean; delStatus: (id: string) => number; ttsFail: (text: string) => boolean; oldCalls: any[]; badPictures?: boolean; url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean; hang?: number }; callsToday: number; agents: any[]; environments: any[]; delay: number; voiceStatus: (model: string) => number; /** largest random network delay (ms) for messages; whether sent messages are echoed on the stream */ lag: number; echoes: boolean; /** count new sessions towards today's calls */ countCreated: boolean; voiceLimit: number; voicePeak: number }
 const read = async (r: IncomingMessage) => { const c: Buffer[] = []; for await (const d of r) c.push(d as Buffer); const s = Buffer.concat(c).toString(); return s ? JSON.parse(s) : {} }
 
 export async function world(port = 0): Promise<World> {
   const seen: World['seen'] = { created: [], sent: [], tts: [], interrupts: 0, calls: [] }, streams = new Map<string, Set<ServerResponse>>(), live = new Map<string, { stop: boolean }>(); let n = 0
-  const w: World = { url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, agents: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: definition().metadata }], environments: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], delay: 4, voiceStatus: () => 200, lag: 0, echoes: true, countCreated: false, voiceLimit: 3, voicePeak: 0 }
+  const w: World = { openDelay: 0, startDelay: 0, retrying: 0, filterAgent: false, delStatus: () => 200, ttsFail: () => false, oldCalls: [], url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, agents: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: definition().metadata }], environments: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], delay: 4, voiceStatus: () => 200, lag: 0, echoes: true, countCreated: false, voiceLimit: 3, voicePeak: 0 }
   let talking = 0
   const past = new Map<string, any[]>(), lines = new Map<string, Promise<void>>(), sid0 = (m: RegExpExecArray) => m[1]
   /** One turn, in the documented order: running, the message taken up, previews, the finished message, idle. */
   async function turn(sid: string, ev: any, put: (e: any) => void) {
-    const me = { stop: false }, rest = () => new Promise((f) => setTimeout(f, w.delay)); live.set(sid, me); await rest()
+    const me = { stop: false }, rest = () => new Promise((f) => setTimeout(f, w.delay)); if (w.startDelay && /second/.test(ev.content.at(-1).text)) await new Promise((f) => setTimeout(f, w.startDelay)); live.set(sid, me); await rest()
     put({ type: 'session.status_running', id: 'r' + ++n }); if (w.echoes) put({ ...ev, processed_at: new Date().toISOString() })
-    const out = w.script(ev.content[0].text), o = typeof out === 'string' ? { text: out } : out as any, mid = `sevt_m${++n}`; await rest()
+    const out = w.script(ev.content.at(-1).text), o = typeof out === 'string' ? { text: out } : out as any, mid = `sevt_m${++n}`; await rest()
+    for (let i = 0; i < w.retrying; i++) { put({ type: 'session.error', id: 'q' + ++n, error: { type: 'model_rate_limited_error', message: 'fast', retry_status: { type: 'retrying' } } }); await new Promise((f) => setTimeout(f, 800)) }
     if (o.error) { put({ type: 'session.error', id: 'x' + n, error: { type: 'overloaded_error', message: 'busy', retry_status: { type: 'exhausted' } } }); live.delete(sid); return }
     if (o.text && !me.stop) {
       put({ type: 'event_start', event: { type: 'agent.message', id: mid } }); const parts = o.text.match(/[\s\S]{1,7}/g)!, keep = parts.length - (o.drop ?? 0)
       for (let i = 0; i < keep && !me.stop; i++) { await rest(); if (o.hang === i) for (const s of streams.get(sid) ?? []) s.destroy(); put({ type: 'event_delta', event_id: mid, delta: { type: 'content_delta', index: 0, content: { type: 'text', text: parts[i] } } }) }
-      if (!me.stop) put({ type: 'agent.message', id: mid, content: [{ type: 'text', text: o.text }] })
+      if (!me.stop || w.finishAnyway) put({ type: 'agent.message', id: mid, content: [{ type: 'text', text: o.text }] })
     }
     live.delete(sid); put({ type: 'session.status_idle', id: 'i' + ++n, stop_reason: { type: o.stop ?? 'end_turn' } })
   }
@@ -34,13 +35,15 @@ export async function world(port = 0): Promise<World> {
       if (b.version !== old.version) return json({ error: { type: 'conflict_error', message: 'version' } }, 409)
       Object.assign(old, b, { version: old.version + 1, metadata: { ...old.metadata, ...b.metadata } }); return json(old)
     }
-    if (p === '/v1/sessions' && req.method === 'GET') return json({ data: Array.from({ length: w.callsToday + (w.countCreated ? seen.created.length : 0) }, (_, i) => ({ id: 'old' + i })), next_page: null, prev_page: null, has_more: false })
-    if (p === '/v1/sessions') { const b = await read(req); seen.created.push(b); return json({ id: `sesn_${++n}`, status: 'idle' }) }
+    if (p === '/v1/sessions' && u.searchParams.has('created_at[lt]')) return json({ data: w.oldCalls.filter((x) => !w.filterAgent || x.agent?.id === u.searchParams.get('agent_id')), next_page: null, prev_page: null, has_more: false })
+    if (/^\/v1\/sessions\/[^/]+$/.test(p) && req.method === 'DELETE') { const id = p.split('/')[3], ds = w.delStatus(id); if (ds < 0) return; if (ds !== 200) return json({ type: 'error', error: { type: 'x', message: 'no' } }, ds); for (const x of seen.created) if (x.id === id) x.gone = true; w.oldCalls = w.oldCalls.filter((x) => x.id !== id); return json({ id, type: 'session_deleted' }) }
+    if (p === '/v1/sessions' && req.method === 'GET') return json({ data: [...Array.from({ length: w.callsToday }, (_, i) => ({ id: 'old' + i })), ...(w.countCreated ? seen.created.filter((x) => !x.gone) : [])], next_page: null, prev_page: null, has_more: false })
+    if (p === '/v1/sessions') { const b = await read(req); b.id = `sesn_${++n}`; seen.created.push(b); return json({ id: b.id, status: 'idle' }) }
     let m = /^\/v1\/sessions\/([^/]+)\/events\/stream$/.exec(p)
-    if (m) { const sid = m[1]; res.writeHead(200, { 'content-type': 'text/event-stream' }); res.flushHeaders(); res.write(': hi\n\n'); if (!streams.has(sid)) streams.set(sid, new Set()); streams.get(sid)!.add(res); req.on('close', () => streams.get(sid)?.delete(res)); return }
+    if (m) { const sid = m[1]; if (w.openDelay) await new Promise((f) => setTimeout(f, w.openDelay)); res.writeHead(200, { 'content-type': 'text/event-stream' }); res.flushHeaders(); res.write(': hi\n\n'); if (!streams.has(sid)) streams.set(sid, new Set()); streams.get(sid)!.add(res); req.on('close', () => streams.get(sid)?.delete(res)); return }
     m = /^\/v1\/sessions\/([^/]+)\/events$/.exec(p)
     if (m && req.method === 'POST') {
-      const sid = m[1], b = await read(req); seen.sent.push({ sid, events: b.events }); if (w.lag) await new Promise((f) => setTimeout(f, Math.random() * w.lag))
+      const sid = m[1], b = await read(req); if (w.badPictures && b.events.some((e: any) => e.content?.some((c: any) => c.type === 'image'))) return json({ type: 'error', error: { type: 'invalid_request_error', message: 'Could not process image' } }, 400); seen.sent.push({ sid, events: b.events }); if (w.lag) await new Promise((f) => setTimeout(f, Math.random() * w.lag))
       const put = (e: any) => { if (e.id && e.type !== 'user.interrupt') { const h = past.get(sid) ?? []; past.set(sid, [...h.filter((x) => x.id !== e.id), e]) } for (const s of streams.get(sid) ?? []) s.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`) }
       const evs = b.events.map((e: any) => ({ ...e, id: `sevt_${++n}`, processed_at: null })); json({ data: evs })
       for (const ev of evs) {
@@ -56,6 +59,7 @@ export async function world(port = 0): Promise<World> {
     if (p === '/v1/single-use-token/realtime_scribe') return json({ token: 'sutkn_test' })
     if (/^\/v1\/text-to-speech\//.test(p)) {
       const b = await read(req); seen.tts.push({ ...b, voice: p.split('/')[3] }); const st = w.voiceStatus(b.model_id); if (st < 0) return // accepted, never answered
+      if (w.ttsFail(b.text)) return json({ detail: 'no' }, 400)
       if (st !== 200) return json({ detail: 'no' }, st)
       if (talking >= w.voiceLimit) return json({ detail: 'too many at once' }, 429)
       w.voicePeak = Math.max(w.voicePeak, ++talking); let free = () => { talking--; free = () => {} }; res.on('finish', () => free()); res.on('close', () => free())

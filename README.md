@@ -45,9 +45,9 @@ gcloud run deploy santa --source . --allow-unauthenticated --set-secrets ANTHROP
 
 There is no database. These limits work together:
 
-- **Family code.** Nothing that costs money runs without it. A signed cookie remembers each device for 60 days. Changing `FAMILY_CODE` signs everyone out.
+- **Family code.** Nothing that costs money runs without it. It is asked for on every visit; a signed cookie lasts until the browser closes, three hours at most. Wrong guesses are slowed down. Changing `FAMILY_CODE` signs everyone out.
 - **A dollar limit on every call,** `CALL_BUDGET_CENTS` (150 = $1.50), enforced by Anthropic on Claude usage. Santa says goodbye when it is reached.
-- **A daily limit,** `CALLS_PER_DAY` (25), counted from Anthropic's own list of sessions.
+- **A daily limit,** `CALLS_PER_DAY` (25), counted from Anthropic's own list of sessions, and a separate one for reading wish lists from photos, `PHOTOS_PER_DAY` (20).
 - **A time limit,** `CALL_MINUTES` (20).
 - Short-lived signed tokens for each call, and simple request limits.
 
@@ -59,7 +59,8 @@ ElevenLabs usage is not covered by the dollar limit, so set a usage limit on tha
 - He has no tools and no internet access. He acts through stage cues such as `[cocoa]` written into his lines, because a tool call would add a pause before he speaks.
 - What the child says is wrapped so it cannot pose as an instruction.
 - `server/guard.ts` checks every sentence before it is voiced and replaces anything that should not reach a small child.
-- Anthropic and ElevenLabs process the conversation under your accounts, and Managed Agents keeps session history until you delete it in the Console. The camera picture never leaves the device.
+- Anthropic and ElevenLabs process the conversation under your accounts, and Managed Agents keeps session history until it is deleted. On Vercel a daily timer calls `/api/tidy`, which deletes this app's calls once they are a day old. On another host, call that address once a day yourself.
+- Santa can see. During a call, a small still from the camera (at most 512 pixels, no video) goes to Claude with a turn when the picture has changed, so he can cheer for a toy or a drawing. The switch on the start screen or the camera button turns this off. On a device with two cameras, the round arrows on her own picture flip to the other one, so she can show him her presents. He is told never to remark on people, clothes or the room.
 
 ## Work on it
 
@@ -77,7 +78,7 @@ node --import tsx scripts/pretend.ts     # the whole app with stand-in words and
 | `server/` | The gate, the agent bridge, the voice, the safety check |
 | `src/call/` | Listening, speaking and turn-taking |
 | `src/santa/` | The 3D Santa: skin, hair, cloth, hands, props, elves, lip sync |
-| `tools/assets/` | The Python scripts that build his model |
+| `tools/assets/` | The Python scripts that build his model, and the song the elves sing |
 
 ## Credits
 

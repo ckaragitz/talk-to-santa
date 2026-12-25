@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { loadAsset, type Asset } from './asset.ts'
+import { loadAsset, type Asset, type Pace } from './asset.ts'
 import { Head } from './head.ts'
 import { Strands, undercoat } from './strands.ts'
 import { Stage } from './stage.ts'
@@ -27,18 +27,20 @@ export class Santa {
   private pomM = new THREE.Matrix4()
   private detail = 1
 
-  static async load(canvas: HTMLCanvasElement, base = '/assets/santa/', onProgress?: (f: number) => void) {
+  static async load(canvas: HTMLCanvasElement, base = '/assets/santa/', onProgress?: (f: number) => void, pace?: Pace) {
     const tl = new THREE.TextureLoader()
     const T = (n: string, repeat = false) => tl.loadAsync(base + n).then((t) => {
       t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping
-      return t
+      return pace ? (t.image as HTMLImageElement).decode().then(() => t, () => t) : t
     })
     const [asset, albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN] = await Promise.all([
-      loadAsset(base, onProgress), T('skin_albedo.webp'), T('skin_normal.webp'), T('skin_wrinkle.webp'), T('skin_orm.webp'), T('skin_detail.webp', true), T('room.webp'),
+      loadAsset(base, onProgress, pace), T('skin_albedo.webp'), T('skin_normal.webp'), T('skin_wrinkle.webp'), T('skin_orm.webp'), T('skin_detail.webp', true), T('room.webp'),
       T('velvet_n.webp', true), T('wool_n.webp', true), T('leather_n.webp', true), T('wood_d.webp', true), T('wood_n.webp', true),
     ])
-    return new Santa(canvas, asset, { albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN })
+    await pace?.(); const tex = { albedo, normal, wrinkle, orm, detail, room, velvet, wool, leather, woodD, woodN }, santa = new Santa(canvas, asset, tex)
+    await santa.finish(pace); if (pace) for (const t of Object.values(tex)) { santa.stage.renderer.initTexture(t); await pace() }
+    return santa
   }
 
   readonly stage: Stage
@@ -68,9 +70,13 @@ export class Santa {
     this.body = new Body(asset, u, tex, stage.scene, stage.shadowScene)
     // a solid core so the pom-pom never looks hollow
     const core = new THREE.Mesh(new THREE.SphereGeometry(m.pom[3] * 0.92, 32, 24).translate(m.pom[0], m.pom[1], m.pom[2]), cloth('FELT', u)); core.matrixAutoUpdate = false; core.matrix = this.pomM; core.frustumCulled = false; stage.scene.add(core)
-    for (const s of m.strands) {
+  }
+  /** Hair, fur and glasses: the slow half, one tuft at a time. */
+  private async finish(pace?: Pace) {
+    const { stage, asset } = this, u = stage.u
+    for (const s of asset.meta.strands) {
       const g = new Strands(asset, s, u, { root: this.head.rootTex })
-      this.strands.push(g); stage.scene.add(g.mesh); stage.shadowScene.add(g.depth)
+      this.strands.push(g); stage.scene.add(g.mesh); stage.shadowScene.add(g.depth); await pace?.()
     }
     stage.scene.add(undercoat(asset, u, this.head.rootTex))
     this.buildGlasses()

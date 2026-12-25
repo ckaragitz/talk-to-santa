@@ -11,7 +11,8 @@ export async function api(req: IncomingMessage, res: ServerResponse) {
   try { r = await handle(new Request(new URL(req.url ?? '/', 'http://' + (req.headers.host ?? 'localhost')), { method: req.method, headers: h, body, signal: gone.signal, ...(has && { duplex: 'half' }) } as RequestInit)) }
   catch (e) { console.error('request failed:', (e as Error).message); r = new Response('{"error":"bad_request"}', { status: 400, headers: { 'content-type': 'application/json' } }) }
   open = false; req.resume()
-  res.writeHead(r.status, Object.fromEntries(r.headers)); res.flushHeaders()
+  const out: Record<string, string | string[]> = Object.fromEntries(r.headers), cookies = r.headers.getSetCookie(); if (cookies.length) out['set-cookie'] = cookies // several cookies stay several
+  res.writeHead(r.status, out); res.flushHeaders()
   if (r.body) { rd = r.body.getReader(); try { for (;;) { const { done, value } = await rd.read(); if (done || gone.signal.aborted) { if (!done) await rd.cancel(); break } if (!res.write(value)) await new Promise<void>((f) => { const go = () => { res.off('drain', go); res.off('close', go); f() }; res.once('drain', go); res.once('close', go) }) } } catch { /* the caller hung up */ } }
   res.end()
 }

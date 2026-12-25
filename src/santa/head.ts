@@ -48,7 +48,7 @@ export class Head {
 
     this.local = {
       uAlbedo: { value: tex.albedo }, uNormal: { value: tex.normal }, uWrinkle: { value: tex.wrinkle }, uOrm: { value: tex.orm }, uDetail: { value: tex.detail },
-      uSmile: { value: 0 }, uBrow: { value: 0 }, uFlush: { value: 0 }, uMouth: { value: 0 }, uPupil: { value: 0.36 },
+      uSmile: { value: 0 }, uBrow: { value: 0 }, uFlush: { value: 0 }, uMouth: { value: 0 }, uPupil: { value: 0.47 },
       uEyeC: { value: m.eyes.map((e) => new THREE.Vector3(...(e.c as [number, number, number]))) },
       uEyeAx: { value: m.eyes.map((e) => new THREE.Vector3(...(e.axis as [number, number, number]))) },
       uEyeM: { value: [new THREE.Matrix3(), new THREE.Matrix3()] },
@@ -108,7 +108,7 @@ export class Head {
     const w = this.weights, L = this.local
     L.uSmile.value = Math.min(1, (w.mouthSmile_L + w.mouthSmile_R) * 0.42 + (w.cheekSquint_L + w.cheekSquint_R) * 0.3)
     L.uBrow.value = Math.min(1, (w.browInnerUp_L + w.browInnerUp_R) * 0.35 + (w.browOuterUp_L + w.browOuterUp_R) * 0.3)
-    L.uMouth.value = Math.min(1, w.jawOpen * 1.6 + 0.12)
+    L.uMouth.value = Math.min(1, w.jawOpen * 1.6 + 0.12 + 1.6 * Math.max(w.mouthUpperUp_L ?? 0, w.mouthLowerDown_L ?? 0))
     const m4 = new THREE.Matrix4()
     this.eyeRot.forEach((e, i) => L.uEyeM.value[i].setFromMatrix4(m4.makeRotationFromEuler(e)))
   }
@@ -235,7 +235,7 @@ void main() {
   float deep = smoothstep(4.5, 11.4, vR.z) * uMouth;
   #endif
   #ifdef TEETH
-    float up = smoothstep(-2.6, -4.6, vR.y); vec3 alb = mix(vec3(.60, .51, .38), vec3(.44, .33, .21), .35 * vn(vR.xy * 1.6)); float rough = .22;
+    float up = smoothstep(-2.6, -4.6, vR.y); vec3 alb = mix(vec3(.95, .89, .78), vec3(.80, .70, .56), .25 * vn(vR.xy * 1.6)); float rough = .22;
   #else
     float tg = smoothstep(6., 9., vR.z) * smoothstep(-2.5, -4.2, vR.y);
     vec3 alb = mix(vec3(.42, .115, .10), vec3(.50, .17, .155), tg) * (.85 + .3 * vn(vR.xz * 9.)); float rough = .34;

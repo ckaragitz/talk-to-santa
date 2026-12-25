@@ -7,8 +7,8 @@ export const VOICE_NAME = 'Santa Claus (talk-to-santa)'
 /** Best first. The deep one measured lower and slower than the first design. */
 const PREFER = ['Santa Claus deep (talk-to-santa)', VOICE_NAME]
 /** Used by Voice Design when the account has no Santa yet. */
-export const VOICE_BRIEF = 'Santa Claus. A very old, very jolly man with a deep, round, resonant baritone and a warm, slightly gravelly twinkle. Speaks slowly and musically, smiling, like a loving grandfather telling a bedtime story by the fire. Rich belly chuckle. Gentle and kind, never scary, never booming. Close microphone, clean studio recording, American English.'
-export const VOICE_SAMPLE = '[laughs] Ho, ho, ho! Merry Christmas, sweetheart! Oh, I am so very, very happy to see you! I am sitting by my big warm fire with a cup of hot cocoa. And do you know who is snoring in the snow? Rudolph! [laughs] Ho, ho, ho!'
+export const VOICE_BRIEF = 'Santa Claus. A very old, very jolly man with a deep, round, resonant baritone and a warm, slightly gravelly twinkle. Bouncy, bright and playful, like the host of a favorite kids TV show talking to the whole family. Lively pace, wide musical range, a big smile in every word, rich belly laugh. Never slow, breathy, whispery, intimate or scary. Clean studio recording, American English.'
+export const VOICE_SAMPLE = '[laughs] Ho, ho, ho! Merry Christmas, everybody! The elves are dancing, the cookies are ready, and the reindeer are playing in the snow! And do you know who is wearing my hat? Rudolph! [laughs] Ho, ho, ho!'
 
 const OLD_AND_WARM = 'pqHfZKP75CvOlQylNhV4'
 /** Every request has an end: a sound that never comes must not hold up the rest of the call. */
@@ -26,10 +26,10 @@ export function voiceId(): Promise<string> {
 
 const HO = /\bho(?:[,.!]?\s+ho){2,}\b[.!,]*/gi
 /** What the voice model reads: laughter cues where it understands them, and a big, slow belly laugh every time. */
-export function direct(text: string, model: string) {
+export function direct(text: string, model: string, calm = false) {
   const acts = /^eleven_v[34]/.test(model)
   const said = text.replace(HO, acts ? '[laughs] Ho, ho, ho!' : 'Hoh, hoh, hohhh!').replace(/\bhee hee( hee)?\b/gi, acts ? '[laughs] Hee hee hee' : 'Hee hee')
-  return acts ? `[deep voice] [slowly] ${said}` : said
+  return acts ? `[deep voice] [${calm ? 'reassuring' : 'cheerfully'}] ${said}` : said
 }
 
 /** ElevenLabs plans allow only a few requests at once. Live speech goes first; ready-made lines use what is left and always leave a lane free. */
@@ -53,8 +53,8 @@ export async function* speak(text: string, o: Manner = {}): AsyncGenerator<Chunk
 async function* voiced(text: string, o: Manner): AsyncGenerator<Chunk> {
   const voice = await voiceId(); let lastError = ''
   for (const model of [...new Set([config.voiceModel, 'eleven_flash_v2_5'])]) {
-    const said = direct(text, model), ask = () => api(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream/with-timestamps?output_format=pcm_${RATE}`, {
-      method: 'POST', signal: o.signal, body: JSON.stringify({ text: said, model_id: model, voice_settings: { stability: o.calm ? 0.6 : 0.42, similarity_boost: 0.85, style: 0.35, use_speaker_boost: true, speed: 0.92 }, ...(o.previous && !/^eleven_v[34]/.test(model) ? { previous_text: o.previous.slice(-200) } : {}) }),
+    const said = direct(text, model, o.calm), ask = () => api(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream/with-timestamps?output_format=pcm_${RATE}`, {
+      method: 'POST', signal: o.signal, body: JSON.stringify({ text: said, model_id: model, voice_settings: { stability: o.calm ? 0.6 : 0.42, similarity_boost: 0.85, style: o.calm ? 0.2 : 0.45, use_speaker_boost: true, speed: 1.02 }, ...(o.previous && !/^eleven_v[34]/.test(model) ? { previous_text: o.previous.slice(-200) } : {}) }),
     }, patience.speech)
     // a lane can take a moment to clear, or another copy of this server may be using it: wait a moment rather than lose the sentence
     let r = await ask(); for (let n = 0; r.status === 429 && n < 7; n++) { await r.body?.cancel(); await nap(50 * 1.7 ** n, o.signal); r = await ask() }
@@ -82,19 +82,20 @@ export async function whole(text: string): Promise<Chunk> {
 
 /** Little reactions and belly laughs, made once and played instantly so there is never dead air. */
 export const JOLLY = [
-  { id: 'ho1', text: 'Ho ho ho!' }, { id: 'ho2', text: 'Ohhh, ho ho ho!' }, { id: 'ho3', text: 'Ho ho ho ho!' },
-  { id: 'hm1', text: 'Hmmm!' }, { id: 'hm2', text: 'Ohhh!' }, { id: 'hm3', text: 'Oh my!' }, { id: 'hm4', text: 'Mmm-hmm!' },
-  { id: 'snow', text: 'Oh my jingle bells! The snow is blowing so loud up here! Can you say that again?' },
-  { id: 'bye', text: 'Oh! The reindeer are calling me! I love talking with you. Merry Christmas! Bye bye!' },
+  { id: 'ho1', text: 'Ho ho ho!' }, { id: 'ho2', text: 'Ho ho ho! Ho ho!' }, { id: 'ho3', text: 'Ho ho ho ho!' },
+  { id: 'hm1', text: 'Let me think!' }, { id: 'hm2', text: 'Let me see!' },
+  { id: 'snow', text: 'Ho ho! The snow is so loud up here! Say that one more time?' },
+  { id: 'bye', text: 'The reindeer are calling me! That was so much fun! Merry Christmas, everybody! Bye bye!' },
 ]
-let jolly: { key: string; p: Promise<(Chunk & { id: string; text: string })[]> } | null = null
-export function jollyTakes() {
-  const key = config.elevenBase + config.voiceId + config.voiceModel; if (jolly?.key === key) return jolly.p
-  const p = Promise.allSettled(JOLLY.map(async (j) => ({ ...j, ...(await whole(j.text)) }))).then((all) => {
-    const ok = all.filter((x) => x.status === 'fulfilled').map((x) => x.value); if (ok.length < JOLLY.length) jolly = null // try the missing ones again next time
-    if (!ok.length) throw (all[0] as PromiseRejectedResult).reason
-    return ok
-  }); p.catch(() => {}); jolly = { key, p }; return p
+type Take = Chunk & { id: string; text: string }
+let jolly: { key: string; got: Map<string, Take>; p: Promise<Take[]> | null; again: number } | null = null
+/** Each is bought once. Any that failed are tried again, but not more than once a minute. */
+export function jollyTakes(): Promise<Take[]> {
+  const key = config.elevenBase + config.voiceId + config.voiceModel; if (jolly?.key !== key) jolly = { key, got: new Map(), p: null, again: 0 }
+  const me = jolly, all = () => JOLLY.filter((j) => me.got.has(j.id)).map((j) => me.got.get(j.id)!), missing = JOLLY.filter((j) => !me.got.has(j.id)); if (me.p) return me.p
+  if (!missing.length || (me.got.size && Date.now() < me.again)) return Promise.resolve(all())
+  me.p = Promise.allSettled(missing.map(async (j) => { me.got.set(j.id, { ...j, ...(await whole(j.text)) }) })).then((r) => { me.p = null; me.again = Date.now() + 60_000; if (!me.got.size) throw (r[0] as PromiseRejectedResult).reason; return all() })
+  me.p.catch(() => {}); return me.p
 }
 
 export async function earsToken() {

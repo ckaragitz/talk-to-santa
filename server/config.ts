@@ -19,6 +19,8 @@ export const config = {
   get callCents() { return Math.round(num('CALL_BUDGET_CENTS', 150)) },
   get callMinutes() { return num('CALL_MINUTES', 20) },
   get callsPerDay() { return Math.round(num('CALLS_PER_DAY', 25)) },
+  /** wish lists read from a photo, counted like calls */
+  get photosPerDay() { return Math.round(num('PHOTOS_PER_DAY', 20)) },
   get secure() { return env('NODE_ENV') === 'production' || !!env('VERCEL') },
 }
 
@@ -36,10 +38,13 @@ export function verify<T>(kind: string, token: unknown): (T & { x: number }) | n
   const want = mac(body), got = Buffer.from(sig, 'base64url'); if (got.length !== want.length || !timingSafeEqual(got, want)) return null
   try { const d = JSON.parse(Buffer.from(body, 'base64url').toString()); return d.k === kind && d.x > Date.now() / 1000 ? d : null } catch { return null }
 }
+const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** Shorter codes are refused altogether: wrong guesses are slowed down, but a very short code would still fall. */
+export const codeReady = () => norm(config.familyCode).length >= 7
 /** Family codes are forgiving about capitals, spaces and dashes, and compared in constant time. */
 export function codeMatches(given: unknown) {
-  const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), h = (s: string) => createHash('sha256').update(norm(s)).digest()
-  return typeof given === 'string' && given.length < 200 && norm(config.familyCode).length >= 8 && timingSafeEqual(h(given), h(config.familyCode))
+  const h = (s: string) => createHash('sha256').update(norm(s)).digest()
+  return typeof given === 'string' && given.length < 200 && codeReady() && timingSafeEqual(h(given), h(config.familyCode))
 }
 
 /** Best-effort limiter. Serverless instances do not share it, so the real spending limits are the budget and daily cap. */

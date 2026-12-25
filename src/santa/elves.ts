@@ -12,6 +12,7 @@ class Elf {
   private j: Record<string, THREE.Group> = {}
   private load = new THREE.Group()
   private lids: THREE.Mesh[] = []
+  private smile!: THREE.Mesh; private mouth!: THREE.Mesh
   private hat: THREE.Group[] = []
   constructor(santa: Santa, suit: string, trim: string, hairCol: string, giftCol: string) {
     const u = santa.stage.u, P = (c: string, r = 0.6) => cloth('PAINT', u, {}, { color: c, rough: r }), W = (c: string) => cloth('PAINT', u, { normal: santa.tex.wool }, { color: c, rough: 0.9, scale: 2 })
@@ -37,7 +38,8 @@ class Elf {
       for (let i = 0; i < 5; i++) m(S, hair, H, s * (7.2 - i * 0.15), 3.2 - i * 1.5, 3.6 - i * 1.9, 1.9, 2.1, 1.9)
     }
     for (let i = -2; i <= 2; i++) m(S, hair, H, i * 1.9 + 0.6, 4.6 - Math.abs(i) * 0.25, 6.6 - Math.abs(i) * 0.5, 1.5, 1.7, 1.2, 0, 0, i * 0.3 + 0.35)
-    m(new THREE.TorusGeometry(2.35, 0.2, 8, 28, Math.PI * 0.72), lip, H, 0, -2.5, 7.75, 1, 0.85, 1, 0.42, 0, Math.PI * 1.14)
+    this.mouth = m(S, P('#6b1a1e', 0.5), H, 0, -4.15, 6.95, 1.35, 1, 0.75); this.mouth.visible = false
+    this.smile = m(new THREE.TorusGeometry(2.35, 0.2, 8, 28, Math.PI * 0.72), lip, H, 0, -2.5, 7.75, 1, 0.85, 1, 0.42, 0, Math.PI * 1.14)
     m(new THREE.TorusGeometry(8.0, 1.6, 14, 44), white, H, 0, 5.1, -0.5, 1, 0.97, 1, Math.PI / 2 - 0.14)
     let hp: THREE.Object3D = H; [[7.8, 6.3, 6.5], [6.3, 4.3, 6.5], [4.3, 2.3, 6], [2.3, 0.6, 5.5]].forEach(([a, b, l], i) => { const g = new THREE.Group(); g.position.set(0, i ? [6.5, 6.5, 6][i - 1] : 5.4, i ? 0 : -0.5); hp.add(g); this.hat.push(g); m(new THREE.CylinderGeometry(b, a, l, 26, 1), felt, g, 0, l / 2); m(S, felt, g, 0, l, 0, b); hp = g }); m(S, white, hp, 0, 6.2, 0, 1.9)
     for (const s of [-1, 1]) {
@@ -50,7 +52,8 @@ class Elf {
   }
 
   /** run: stride phase 0..n, amt 0..1 running, wave 0..1, carry, look: head yaw */
-  pose(o: { run: number; amt: number; wave: number; carry: boolean; look: number; t: number; hop?: number; nod?: number }) {
+  pose(o: { run: number; amt: number; wave: number; carry: boolean; look: number; t: number; hop?: number; nod?: number; /** mouth open, 0..1 */ sing?: number }) {
+    this.mouth.visible = (o.sing ?? 0) > 0; this.smile.visible = !this.mouth.visible; this.mouth.scale.set(1.45 - 0.35 * (o.sing ?? 0), 0.35 + 1.25 * (o.sing ?? 0), 0.75)
     const { j } = this, p = o.run * Math.PI * 2, a = o.amt, s = Math.sin
     this.load.visible = o.carry
     j.hips.position.y = 24 + a * 1.7 * Math.abs(s(p)) - (1 - a) * 0.2 + (o.hop ?? 0) * 6; j.hips.rotation.set(a * 0.16, a * 0.18 * s(p), a * 0.05 * s(p * 1)); j.chest.rotation.set((o.carry ? -0.16 : 0.03) + 0.015 * s(o.t * 2.2), -a * 0.34 * s(p), 0.04 * (1 - a) * s(o.t * 1.6))
@@ -91,15 +94,27 @@ export class Elves {
     const z = -58 - Math.random() * 26, v = 82 + Math.random() * 22, E = this.edge(z), stop = !carry || Math.random() < 0.45, L = (2 * E) / v, up = this.narrow ? 26 : 0, spot = (Math.random() < 0.5 ? 1 : -1) * Math.max(this.narrow ? 31 : 44, Math.min(68, E - 26)), mid = (E + spot * dir) / v, hold = stop ? 1.6 : 0
     this.add(L + hold, (t, e) => {
       const tt = t < mid ? t : t < mid + hold ? mid : t - hold, slow = stop ? clamp(Math.min(Math.abs(t - mid) / 0.28, 1)) * (t > mid && t < mid + hold ? clamp((t - mid - hold + 0.3) / 0.3) : 1) : 1, k = t > mid && t < mid + hold ? (t - mid) / hold : 0
-      e.root.position.set(dir * (tt * v - E), FLOOR + up, z); const face = k ? ease(clamp(Math.min(k / 0.25, (1 - k) / 0.2))) : 0; e.root.rotation.y = dir * (Math.PI / 2) * (1 - face * 0.92)
+      e.root.scale.setScalar(this.narrow ? 0.8 : 1); e.root.position.set(dir * (tt * v - E), FLOOR + up + (this.narrow ? 11 : 0), z); const face = k ? ease(clamp(Math.min(k / 0.25, (1 - k) / 0.2))) : 0; e.root.rotation.y = dir * (Math.PI / 2) * (1 - face * 0.92)
       e.pose({ run: (tt * v) / 46, amt: k ? 1 - face : Math.max(0.6, slow), wave: k ? ease(clamp((k - 0.12) / 0.25)) * clamp((0.9 - k) / 0.15) : 0, carry, look: k ? 0 : -dir * 0.35 * clamp(1 - Math.abs(t - mid) / 0.8), t, hop: k && !carry ? 0.55 * Math.abs(Math.sin(k * 9)) * face : 0, nod: carry && k ? 0.22 * Math.sin(k * 16) : 0 })
     })
   }
   peek(side = Math.random() < 0.5 ? 1 : -1) {
-    const z = -24, up0 = this.narrow ? 27 : 0, x = side * Math.min(57, this.edge(z) - (this.narrow ? 25 : 31))
-    this.add(4.2, (t, e) => { const up = ease(clamp(t / 0.55)) * ease(clamp((4.2 - t) / 0.4)), dip = Math.sin(clamp((t - 0.45) / 0.35) * Math.PI) * 2.2; e.root.position.set(x, -122 + up * (45 + up0) + dip * 0.6, z); e.root.rotation.set(0, -side * 0.12, side * -0.10 * up); e.pose({ run: 0, amt: 0, wave: clamp((t - 0.8) / 0.4) * clamp((3.5 - t) / 0.4), carry: false, look: -side * 0.15 + 0.12 * Math.sin(t * 1.7), t }) })
+    const z = -24, up0 = this.narrow ? 38 : 0, x = side * Math.min(57, this.edge(z) - (this.narrow ? 26.5 : 31)), size = this.narrow ? 0.75 : 1
+    this.add(4.2, (t, e) => { const up = ease(clamp(t / 0.55)) * ease(clamp((4.2 - t) / 0.4)), dip = Math.sin(clamp((t - 0.45) / 0.35) * Math.PI) * 2.2; e.root.scale.setScalar(size); e.root.position.set(x, -122 + up * (45 + up0) + dip * 0.6, z); e.root.rotation.set(0, -side * 0.12, side * -0.10 * up); e.pose({ run: 0, amt: 0, wave: clamp((t - 0.8) / 0.4) * clamp((3.5 - t) / 0.4), carry: false, look: -side * 0.15 + 0.12 * Math.sin(t * 1.7), t }) })
   }
   chase(dir = Math.random() < 0.5 ? 1 : -1) { this.dash(dir, true); const z = -66, v = 96, E = this.edge(z); this.add((2 * E) / v, (t, e) => { e.root.position.set(dir * (t * v - E), FLOOR + (this.narrow ? 26 : 0), z); e.root.rotation.y = dir * Math.PI / 2; e.pose({ run: (t * v) / 44, amt: 1, wave: 0.0, carry: false, look: 0, t }) }, 0.7) }
+  /** Two of them pop up on either side of him and sing, mouths and bounces on the beat of the recording. */
+  sing(dur: number) {
+    for (const b of this.bits) b.elf.root.visible = false; this.bits = []
+    for (const side of [-1, 1]) {
+      const z = -24, up0 = this.narrow ? 38 : 0, x = side * Math.min(76, this.edge(z) - (this.narrow ? 26.5 : 31)), size = this.narrow ? 0.75 : 1, beat = 60 / 212
+      this.add(dur, (t, e) => {
+        const up = ease(clamp(t / 0.5)) * ease(clamp((dur - t) / 0.4)), b = (t - 0.12) / beat, on = b > 0 && b < 32 && !(b > 14.6 && b < 16), k = on ? 0.25 + 0.75 * Math.abs(Math.sin((b % 1) * Math.PI)) : 0, sway = Math.sin(b * Math.PI / 2) * side
+        e.root.scale.setScalar(size); e.root.position.set(x + sway * 1.6 * up, -122 + up * (45 + up0) + Math.abs(Math.sin(b * Math.PI / 2)) * 1.6 * up, z); e.root.rotation.set(0, -side * 0.16, side * -0.06 * up + sway * 0.05)
+        e.pose({ run: 0, amt: 0, wave: b > 31 ? 1 : 0, carry: false, look: -side * 0.12 + sway * 0.1, t, nod: 0.05 * Math.sin(b * Math.PI), sing: k })
+      })
+    }
+  }
   /** Called when Santa mentions or summons them. */
   summon() { this.onJingle?.(); const r = Math.random(); if (r < 0.4) this.chase(); else if (r < 0.75) { this.peek(); if (Math.random() < 0.5) this.dash() } else this.dash() }
 

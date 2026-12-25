@@ -1,9 +1,15 @@
 /** Splits Santa's streamed script into spoken segments, stage cues, and things to remember. */
-export const CUES = new Set(['wave', 'laugh', 'big_laugh', 'hug', 'point_up', 'boop', 'clap', 'think', 'heart', 'surprise', 'wink', 'shh', 'kiss', 'thumbs_up', 'peekaboo', 'nod', 'shake_head', 'lean_in', 'listen', 'glasses', 'hat', 'yawn', 'dance', 'look_around', 'cocoa', 'cookie', 'wrap', 'bells', 'teddy', 'list', 'book', 'candy_cane', 'elf', 'happy', 'excited', 'gentle', 'curious', 'proud', 'surprised', 'sleepy', 'warm'])
+export const CUES = new Set(['wave', 'laugh', 'big_laugh', 'point_up', 'clap', 'think', 'surprise', 'thumbs_up', 'peekaboo', 'nod', 'shake_head', 'listen', 'glasses', 'hat', 'yawn', 'dance', 'look_around', 'cocoa', 'cookie', 'wrap', 'bells', 'teddy', 'list', 'book', 'candy_cane', 'elf', 'carol', 'happy', 'excited', 'gentle', 'curious', 'proud', 'surprised', 'sleepy', 'warm'])
 
 export interface Cue { name: string; at: number }
 export interface Segment { text: string; cues: Cue[] }
 export interface Script { segments: Segment[]; name?: string; bye?: boolean }
+
+/** "Wave, wave, wave!" sounds like a stage direction read aloud. Once is enough. */
+const CHANT = /\b(wave|waving|clap|clapping|dance|dancing|jump|jumping|nod|laugh)\b(?:[,.!…]*\s+\1\b)+/gi, MOVES = /^(wave|waving|clap|clapping|dance|dancing|jump|jumping|nod|laugh)\b(?:[.!…]+\s*|$)/i
+
+/** If he says that the elves are singing, they had better be: then the song plays even when he forgot to ask for it. */
+const SINGING = /\b(?:elf|elves|pip|juniper|tumble|they)\b[^.!?]{0,30}\b(?:sing|sings|singing|carol|carols|caroling)\b|\b(?:hear|listen to|here comes?|hear comes?)\b[^.!?]{0,20}\b(?:singing|elves|song|choir|carol)\b|\b(?:elfos?|duendes?|lutins?|elfen|wichtel)\b[^.!?]{0,30}\b(?:cant|chant|sing)\p{L}*/iu, NOT_NOW = /\b(?:can|could|will|would|do|does|did|not|don't|love|loves|like|likes|want|always|last night|yesterday)\b[^.!?]{0,24}\bsing\b/i
 
 const END = /(?<!\b(?:Mrs|Mr|Ms|Dr|St))[.!?…]+["'”’)]*\s+$/
 
@@ -12,6 +18,8 @@ export class StageParser {
   private text = ''
   private cues: Cue[] = []
   private first = true
+  private last = ''
+  private sang = false
 
   /** Feed streamed text; returns whatever became complete. */
   push(delta: string): Script {
@@ -48,7 +56,8 @@ export class StageParser {
     if (m) { const n = cleanName(m[1]); if (n) out.name = n; return }
     const c = body.trim().toLowerCase().replace(/[\s-]+/g, '_')
     if (c === 'bye') out.bye = true
-    else if (CUES.has(c)) this.cues.push({ name: c, at: this.text.length })
+    else if (c === 'carol' && this.sang) return
+    else if (CUES.has(c)) { if (c === 'carol') this.sang = true; this.cues.push({ name: c, at: this.text.length }) }
   }
 
   private say(s: string, out: Script) {
@@ -62,7 +71,10 @@ export class StageParser {
   }
 
   private flush(out: Script) {
-    const text = this.text.trim()
+    let text = this.text.trim().replace(CHANT, '$1')
+    const again = MOVES.exec(text)?.[1].toLowerCase(); if (again && again === this.last) text = text.slice(MOVES.exec(text)![0].length)
+    if (text) this.last = /([a-z]+)[^a-z]*$/i.exec(text)?.[1].toLowerCase() ?? ''
+    if (!this.sang && SINGING.test(text) && !NOT_NOW.test(text)) { this.sang = true; this.cues.push({ name: 'carol', at: text.length }) }
     if (/[\p{L}\p{N}]/u.test(text)) { out.segments.push({ text, cues: this.cues.map((c) => ({ name: c.name, at: Math.min(c.at, text.length) })) }); this.first = false }
     else if (this.cues.length) out.segments.push({ text: '', cues: this.cues.map((c) => ({ name: c.name, at: 0 })) })
     this.text = ''; this.cues = []

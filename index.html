@@ -13,10 +13,10 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="preload" href="/assets/santa/santa.bin" as="fetch" crossorigin>
+<link rel="preload" href="/assets/santa/santa.bin?v=2" as="fetch" crossorigin fetchpriority="low">
 <link rel="stylesheet" href="/src/style.css">
 </head>
-<body data-screen="loading">
+<body data-screen="gate" data-view="full">
 <nav class="views" aria-label="Screen style">
   <button data-view="full">Full screen</button><button data-view="phone">Phone</button><button data-view="ipad">iPad</button><button data-view="computer">Computer</button>
 </nav>
@@ -27,23 +27,24 @@
       <canvas id="santa" role="img" aria-label="Santa Claus at his desk at the North Pole"></canvas>
       <div class="shade"></div>
 
-      <section class="panel" id="loading"><p class="who">Santa Claus</p><p class="where" id="progress">Finding the North Pole…</p><div class="track"><div id="track"></div></div></section>
-
       <section class="panel" id="gate">
-        <form id="gate-form"><h1>Santa's private line</h1><label for="code">Family code</label>
-          <input id="code" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" enterkeyhint="go" required>
-          <p class="error" id="gate-error" role="alert"></p><button class="pill green">Open</button></form>
+        <div class="front" aria-hidden="true"><div class="porch"><i class="fire"></i><i class="leaf l"></i><i class="leaf r"></i><i class="wall"></i><i class="glow a"></i><i class="glow b"></i></div><i class="dusk"></i><canvas id="snow"></canvas></div>
+        <h1 id="gate-title">Knock, knock!</h1><p class="sub" id="gate-sub">Santa is home. Who is at the door?</p>
+        <form id="gate-form"><label for="code">Family code</label>
+          <div class="knock"><input id="code" name="knock" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore enterkeyhint="go" placeholder="Family code" required><button aria-label="Ring the bell" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bell"/></svg></button></div>
+          <p class="error" id="gate-error" role="alert"></p></form>
       </section>
 
       <section class="panel" id="ready">
         <p class="who">Santa Claus</p><p class="where" id="ready-line">North Pole</p>
         <div class="stack"><button class="pill green" id="ring">Ring now</button><button class="pill clear" id="setup-open">Set up for your child</button></div>
-        <p class="hint" id="ready-note">For grown-ups: tap Ring now, allow the camera and microphone, then hand over the phone.</p>
+        <label class="see"><input type="checkbox" id="f-sees" checked><i aria-hidden="true"></i><span>Let Santa see toys</span></label>
+        <p class="hint" id="ready-note">Grown-ups: ring, then allow camera and mic</p>
         <p class="error" id="ready-error" role="alert"></p>
       </section>
 
       <section class="panel" id="ringing">
-        <p class="who">Santa Claus</p><p class="where">North Pole Video…</p>
+        <p class="who">Santa Claus</p><p class="where">North Pole Video…</p><p class="note" id="ring-note" role="status"></p>
         <div class="answer"><button class="round red" id="decline" aria-label="Not now"><svg viewBox="0 0 24 24"><use href="#i-down"/></svg></button><button class="round green big" id="accept" aria-label="Answer Santa"><svg viewBox="0 0 24 24"><use href="#i-video"/></svg></button></div>
       </section>
 
@@ -51,16 +52,16 @@
         <header class="top"><p class="who">Santa Claus</p><p class="where"><span id="clock">0:00</span></p></header>
         <p class="note" id="note" role="status"></p>
         <p class="caption" id="caption" aria-live="polite"></p>
-        <div class="self" id="self"><video id="cam" autoplay playsinline muted></video><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-novideo"/></svg></div>
+        <div class="self" id="self"><video id="cam" autoplay playsinline muted></video><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-novideo"/></svg><button id="flip" aria-label="Flip the camera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flip"/></svg></button></div>
         <div class="controls" id="controls">
           <button class="round hold" id="mute" aria-pressed="false" aria-label="Hold to mute"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></button>
-          <button class="round" id="video" aria-pressed="false" aria-label="Turn camera off"><svg viewBox="0 0 24 24"><use href="#i-video"/></svg></button>
+          <button class="round hold" id="video" aria-pressed="false" aria-label="Hold to turn the camera off"><svg viewBox="0 0 24 24"><use href="#i-video"/></svg></button>
           <button class="round hold" id="helper" aria-label="Grown-ups: hold to open"><svg viewBox="0 0 24 24"><use href="#i-more"/></svg></button>
           <button class="round red hold" id="end" aria-label="Hold to hang up"><svg viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
         </div>
       </section>
 
-      <section class="panel" id="ended"><p class="who" id="ended-title">Merry Christmas!</p><p class="where" id="ended-line">Santa had to go feed the reindeer</p><div class="stack"><button class="pill green" id="again">Call again</button></div></section>
+      <section class="panel" id="ended"><p class="who" id="ended-title">Merry Christmas!</p><p class="where" id="ended-line">Santa had to go feed the reindeer</p><div class="stack"><button class="pill green hold" id="again">Hold to call again</button></div></section>
 
       <dialog id="setup" aria-labelledby="setup-title"><form method="dialog" id="setup-form">
         <header><h2 id="setup-title">Tell Santa about your child</h2><button type="button" class="x" id="setup-close" aria-label="Close">Done</button></header>
@@ -77,9 +78,9 @@
       <dialog id="help" aria-labelledby="help-title"><form method="dialog" id="whisper">
         <header><h2 id="help-title">Whisper to Santa</h2><button type="button" class="x" id="help-close">Done</button></header>
         <div class="say"><input id="w-text" maxlength="300" autocomplete="off" placeholder="Ask about her new puppy" aria-label="Whisper to Santa"><button class="pill green">Send</button></div>
-        <div class="chips" id="notes"><button type="button" data-note="The child is shy. Show them something fun and be extra gentle.">Feeling shy</button><button type="button" data-note="Tell a very short Christmas story from your big red book, a few sentences at a time.">Story time</button><button type="button" data-note="Sing one short line of Jingle Bells together.">Sing with us</button><button type="button" data-note="It is almost bedtime. Help the child feel sleepy and cozy.">Bedtime</button></div>
+        <div class="chips" id="notes"><button type="button" data-note="The child is shy. Show everybody something fun and do not ask questions.">Feeling shy</button><button type="button" data-note="Tell a very short Christmas story from your big red book, a few sentences at a time.">Story time</button><button type="button" data-note="Sing one short line of Jingle Bells together.">Sing with us</button><button type="button" data-note="It is almost bedtime. Say a cheerful good night to the whole family.">Bedtime</button></div>
         <h3>Show something</h3>
-        <div class="chips" id="acts"><button type="button" data-act="list">Nice List</button><button type="button" data-act="book">Story book</button><button type="button" data-act="cocoa">Cocoa</button><button type="button" data-act="wrap">Wrap a present</button><button type="button" data-act="bells">Bells</button><button type="button" data-act="teddy">Teddy</button><button type="button" data-act="elf">Elves</button><button type="button" data-act="dance">Dance</button><button type="button" data-act="kiss">Blow a kiss</button></div>
+        <div class="chips" id="acts"><button type="button" data-act="list">Nice List</button><button type="button" data-act="book">Story book</button><button type="button" data-act="cocoa">Cocoa</button><button type="button" data-act="wrap">Wrap a present</button><button type="button" data-act="bells">Bells</button><button type="button" data-act="teddy">Teddy</button><button type="button" data-act="elf">Elves</button><button type="button" data-act="dance">Dance</button><button type="button" data-act="wave">Wave</button></div>
         <h3>Call</h3>
         <div class="chips"><button type="button" id="cap" aria-pressed="false">Captions</button><button type="button" id="goodbye">Say goodbye and end</button></div>
         <div class="chips views-in" id="views-in"><button type="button" data-view="full">Full screen</button><button type="button" data-view="phone">Phone</button><button type="button" data-view="ipad">iPad</button><button type="button" data-view="computer">Computer</button></div>
@@ -88,8 +89,10 @@
   </div>
 </main>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 2.600a1.500 1.500 0 0 0-1.500 1.500v.5C7.700 5.300 6 7.700 6 10.600v3.200c0 .9-.4 1.700-1 2.300l-.7.700c-.8.8-.2 2.200.9 2.200h13.600c1.100 0 1.700-1.400.9-2.200l-.7-.7c-.6-.6-1-1.400-1-2.300v-3.200c0-2.900-1.700-5.300-4.500-6v-.5A1.500 1.500 0 0 0 12 2.600z" fill="currentColor"/><path d="M9.700 20.300a2.400 2.400 0 0 0 4.600 0z" fill="currentColor"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.8 21h6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="6" width="12.5" height="12" rx="3.2" fill="currentColor"/><path d="M16.4 10.6 20.3 7.7c.6-.4 1.3 0 1.3.7v7.2c0 .7-.7 1.1-1.3.7l-3.9-2.9z" fill="currentColor"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4.200 10.200A8 8 0 0 1 18.600 7.500M19.800 13.800A8 8 0 0 1 5.400 16.500" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round"/><path d="M20.400 3.700v5.400H15zM3.600 20.300v-5.400H9z" fill="currentColor"/></symbol>
   <symbol id="i-novideo" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4" fill="currentColor"/><path d="M4 20.5c.8-4 4-6 8-6s7.200 2 8 6z" fill="currentColor"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.500" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18.500" cy="12" r="2" fill="currentColor"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 8.600c-3.300 0-6.400.8-8.600 2.300-1.100.8-1.500 2-1.300 3.300l.2 1.200c.1.900.9 1.400 1.700 1.200l3.200-.8c.7-.2 1.200-.8 1.200-1.500v-1.600c1.100-.4 2.300-.5 3.600-.5s2.500.1 3.600.5v1.600c0 .7.5 1.300 1.200 1.500l3.200.8c.8.2 1.600-.3 1.700-1.200l.2-1.200c.2-1.300-.2-2.500-1.300-3.300-2.200-1.500-5.300-2.300-8.600-2.300z" fill="currentColor"/></symbol>

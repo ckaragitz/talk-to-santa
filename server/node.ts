@@ -6,7 +6,7 @@ import { extname, join, normalize, sep } from 'node:path'
 import { api, SECURITY } from './adapter.ts'
 
 const ROOT = join(import.meta.dirname, '..', 'dist'), PORT = Number(process.env.PORT || 8080)
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
 
 export const server = createServer((req, res) => {
   const path = decode((req.url ?? '/').split('?')[0])

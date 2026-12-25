@@ -16,8 +16,9 @@ test('every ready-made laugh arrives, and one lane stays free for the call', asy
   const t = await jollyTakes(); assert.equal(t.length, JOLLY.length); assert.ok(t.every((x) => x.audio.length > 0)); assert.ok(w.voicePeak <= 2, `peak ${w.voicePeak}`)
 })
 test('live speech goes ahead of lines that can wait', async () => {
-  const order: string[] = [], say = (n: string, spare: boolean) => all(speak(`${n} hello there my little friend`, { spare })).then(() => order.push(n))
+  const order: string[] = [], say = (n: string, spare: boolean) => all(speak(`${n} hello there my jolly friend`, { spare }))
   await Promise.all([say('s1', true), say('s2', true), say('s3', true), say('s4', true), say('live1', false), say('live2', false)])
+  for (const t of w.seen.tts) order.push(/\b(s\d|live\d)\b/.exec(t.text)![1])
   assert.ok(order.indexOf('live2') < order.indexOf('s3'), order.join(' '))
 })
 test('an interrupted sentence leaves the queue and blocks nobody', async () => {
@@ -31,5 +32,5 @@ test('stage directions never reach his lips, even when split', async () => {
   const f = spokenOnly(), one = (s: string) => f({ chars: [...s], start: [...s].map((_, i) => i), end: [...s].map((_, i) => i + 1) }); assert.equal(['[deep vo', 'ice] [slo', 'wly] Hi', ' [laughs', '] you!'].map((x) => one(x).chars.join('')).join(''), 'Hi you!')
   assert.deepEqual(one(' a').start, [0, 1])
 })
-test('any number of hos becomes one belly laugh', () => { for (const s of ['Ho ho ho!', 'Ho ho ho ho!', 'ho, ho, ho, ho, ho']) assert.equal(direct(s, 'eleven_v4_turbo'), '[deep voice] [slowly] [laughs] Ho, ho, ho!'); assert.equal(direct('Hoho!', 'eleven_flash_v2_5'), 'Hoho!') })
+test('any number of hos becomes one belly laugh', () => { for (const s of ['Ho ho ho!', 'Ho ho ho ho!', 'ho, ho, ho, ho, ho']) assert.equal(direct(s, 'eleven_v4_turbo'), '[deep voice] [cheerfully] [laughs] Ho, ho, ho!'); assert.equal(direct('Hoho!', 'eleven_flash_v2_5'), 'Hoho!') })
 test('the deep Santa is chosen when the account has him', async () => { assert.equal(await voiceId(), 'v_santa') })
