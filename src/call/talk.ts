@@ -5,6 +5,16 @@ import { call, NetError, pcm, say, type Take } from './net.ts'
 
 export interface Ticket { token: string; minutes: number; ears: string | null; hello: string }
 export type Heard = { kind: 'said' | 'babble' | 'quiet' | 'note' | 'ending'; text?: string }
+/** Most of these words, in his order and close together. Loose words are not enough, or "hello Santa" would pass for an echo of his own hello. */
+export function repeats(his: string[], heard: string[]) {
+  const span = heard.length + (heard.length > 4 ? 2 : heard.length > 2 ? 1 : 0)
+  for (let i = 0; i < his.length; i++) {
+    let row = new Array(span + 1).fill(0); const near = his.slice(i, i + span)
+    for (const x of heard) { const next = [0]; for (let k = 0; k < span; k++) next.push(near[k] === x ? row[k] + 1 : Math.max(row[k + 1], next[k])); row = next }
+    if (row[span] / heard.length >= 0.6) return true
+  }
+  return false
+}
 export interface Events { see?(): string | undefined; words(who: 'santa' | 'child', text: string): void; name(n: string): void; ended(why: 'bye' | 'budget' | 'trouble'): void; hearing(ok: boolean): void; timing(ms: Record<string, number>): void }
 
 const clean = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}' ]/gu, ' ').split(/\s+/).filter(Boolean)
@@ -97,7 +107,7 @@ export class Talk {
   private echo(t: string) {
     const w = clean(t); if (!w.length) return true
     const now = performance.now(), his = this.speaking || !!this.aside || (now - this.stoppedAt < 2500 && this.ears.voiced < 0.2); if (!his) return false
-    const said = new Set(clean(this.recent)); return w.filter((x) => said.has(x)).length / w.length >= 0.6
+    return repeats(clean(this.recent), w.slice(-14))
   }
   private get deaf() { return !this.live || this.over || this.closing }
   private partial(t: string) {

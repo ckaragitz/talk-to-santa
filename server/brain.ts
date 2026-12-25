@@ -110,6 +110,7 @@ export async function* reply(sid: string, text: string, o: { signal: AbortSignal
       const e = got === 'late' ? null : got.value; if (e) { next = events.next(); next.catch(() => {}); if (begun) until = Date.now() + wait.answer }
       const idle = e?.type === 'session.status_idle'
       if (e?.type === 'user.message' && (!mineId || e.id === mineId)) { queued = true; if (e.processed_at || !o.afterInterrupt || again) { mine = begun = true; until = Date.now() + wait.answer } }
+      else if (e?.type === 'user.message') { if (e.processed_at) mine = false } // an earlier question that arrived late: the words that follow answer that one
       else if (e?.type === 'session.status_running') { o.mark?.('running'); if (queued) { mine = begun = true; until = Date.now() + wait.answer } }
       else if (e?.type === 'event_start' && e.event?.type === 'agent.message') { if (mine) { o.mark?.('writing'); fed.set(e.event.id, ''); until = Date.now() + wait.answer } }
       else if (e?.type === 'event_delta' && fed.has(e.event_id) && e.delta?.content?.type === 'text') { const d = e.delta.content.text as string; if (!fed.get(e.event_id)) o.onFirst?.(); fed.set(e.event_id, fed.get(e.event_id)! + d); until = Date.now() + wait.answer; yield* lines(parser.push(d)) }

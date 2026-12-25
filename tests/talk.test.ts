@@ -6,7 +6,7 @@ let clock = 0; performance.now = () => clock
 const realTimeout = globalThis.setTimeout, timers: { at: number; f: () => void; id: number }[] = []; let ids = 0
 globalThis.setTimeout = ((f: () => void, ms = 0) => { timers.push({ at: clock + ms, f, id: ++ids }); return ids }) as any; globalThis.clearTimeout = ((id: number) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1) }) as any
 const breathe = () => new Promise<void>((f) => realTimeout(f, 0))
-const { Talk } = await import('../src/call/talk.ts')
+const { Talk, repeats } = await import('../src/call/talk.ts')
 
 const RATE = 24000, sound = (secs: number) => { const b = Buffer.alloc(Math.round(secs * RATE) * 2); for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(9000, i * 2); return b.toString('base64') }
 type Plan = (body: any, n: number) => { lines?: any[]; after?: number; status?: number; hang?: boolean }
@@ -36,6 +36,11 @@ const said = () => asked.filter((a) => a.heard).map((a) => a.heard.text ?? a.hea
 test('he laughs, then greets, without talking over himself', async () => { const t = call(); await run(t, 1); await t.answer(null, []); await run(t, 5); assert.equal(playing.length, 2); assert.ok(playing[1].from >= playing[0].to - 0.01); assert.equal(asked.length, 1); t.hangUp() })
 test('a child who repeats his words is answered', async () => { const t = await started(); await run(t, 1.5); t.ears.voiced = 0.8; t.final('merry christmas'); await run(t, 1); assert.deepEqual(said(), ['merry christmas']); t.hangUp() })
 test('his own voice coming back is not', async () => { const t = await started(); t.stoppedAt = clock - 1300; t.ears.voiced = 0; t.final('do you love your teddy'); await run(t, 1); assert.deepEqual(said(), []); t.hangUp() })
+test('"hello Santa" is heard even right after his own hello', async () => {
+  const his = 'ho ho ho hello holly merry christmas from the north pole santa is so happy did you find the red train'.split(' '), like = (s: string) => repeats(his, s.split(' '))
+  for (const s of ['hello santa', 'the santa', 'hi santa merry', 'i find you happy', 'train red']) assert.equal(like(s), false, s); for (const s of ['merry christmas from the north pole', 'christmas from north pole', 'did you find a red train', 'happy']) assert.equal(like(s), true, s)
+  const t = await started(); t.recent = 'Hello Holly! Merry Christmas from the North Pole! Santa is here!'; t.stoppedAt = clock - 900; t.ears.voiced = 0; t.final('hello santa'); await run(t, 1); assert.deepEqual(said(), ['hello santa']); t.hangUp()
+})
 test('a reply cut off mid-sentence does not freeze the call', async () => { const t = await started(); plan = () => ({ lines: line('Hello again my friend!').slice(0, 2) }); t.final('hi santa'); await run(t, 4); assert.equal(t.listening, true); t.hangUp() })
 test('a reply that hangs is covered for, and the call goes on', async () => {
   const t = await started(); plan = () => ({ lines: [], hang: true }); t.final('hi santa'); await run(t, 14); assert.ok(playing.length >= 2, 'a hmm and the snow line'); plan = () => ({ lines: line('There you are!') }); t.final('are you there'); await run(t, 3); assert.equal(asked.at(-1).interrupted, true); assert.equal(t.listening, true)

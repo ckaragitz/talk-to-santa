@@ -36,7 +36,7 @@ function sizeUp() {
 function view(v: View) { remember({ view: v }); body.dataset.view = v; document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => { if (b !== body) b.setAttribute('aria-pressed', String(b.dataset.view === v)) }); sizeUp() }
 let before = 0, lift = 1, unseen = 0 // behind the closed door a few pictures are enough to have him ready
 function draw(now: number) {
-  requestAnimationFrame(draw); if (!santa || !actor || document.hidden || (body.dataset.screen === 'gate' && body.dataset.door !== 'open' && ++unseen > 4)) { before = now; return }
+  requestAnimationFrame(draw); if (!santa || !actor || document.hidden || (body.dataset.screen === 'gate' && body.dataset.door !== 'open' && ++unseen > 45)) { before = now; return }
   const gap = now - before; before = now
   talk?.update(!document.hidden); actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000)
   // keep the picture smooth on any device: trade fine hair and pixels for frame rate
@@ -50,7 +50,7 @@ async function start() {
   const open = call<{ open: boolean; ready: Record<string, boolean> }>('status').catch(() => null)
   open.then((s) => { if (s && !s.open) screen('gate') })
   try {
-    santa = await Santa.load(canvas, '/assets/santa/', (f) => { $('track').style.width = `${Math.round(f * 100)}%` }); actor = new Performance(santa); sizeUp(); actor.props.setChild(family().name || 'You'); body.dataset.lit = ''; requestAnimationFrame(draw)
+    santa = await Santa.load(canvas, '/assets/santa/', (f) => { $('track').style.width = `${Math.round(f * 100)}%` }); actor = new Performance(santa); sizeUp(); actor.props.setChild(family().name || 'You'); actor.mood = 'happy'; body.dataset.lit = ''; requestAnimationFrame(draw)
   } catch (e) { console.error(e); $('progress').textContent = 'This device could not show Santa. Try a newer browser.'; return }
   const s = await open; if (!s) { screen('ready'); $('ready-error').textContent = SAY.offline; return }
   if (entered) void comeIn(); else if (s.open) ready()
