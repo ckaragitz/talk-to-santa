@@ -29,7 +29,7 @@ Hold the **three dots** during a call to whisper to Santa, start a scene, switch
 
 When `agents/santa.md` changes, the next call after a deploy updates him in place.
 
-**His voice:** the app uses the ElevenLabs voice named `Santa Claus (talk-to-santa)`, then any other voice with "Santa" in its name, then a stock older voice. Set `SANTA_VOICE_ID` to choose one yourself. To design a new one, put the ElevenLabs key in a `.env` file (see `.env.example`) and run:
+**His voice:** the app uses the ElevenLabs voice named `Santa Claus deep (talk-to-santa)`, then `Santa Claus (talk-to-santa)`, then any other voice with "Santa" in its name, then a stock older voice. Set `SANTA_VOICE_ID` to choose one yourself. If your ElevenLabs plan allows more than three requests at once, set `VOICE_LINES` to match. To design a new voice, put the ElevenLabs key in a `.env` file (see `.env.example`) and run:
 
 ```bash
 npm run setup -- voice

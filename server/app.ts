@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { claude, interrupt, reply, startCall } from './brain.ts'
 import { codeMatches, config, limited, sign, verify } from './config.ts'
 import { opening, plain, readChild, turn, type Heard } from './context.ts'
-import { earsToken, jollyTakes, speak, voiceId, type Chunk } from './voice.ts'
+import { earsToken, JOLLY, jollyTakes, speak, voiceId, type Chunk } from './voice.ts'
 
 const COOKIE = 'santa_family', DAYS = 60
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } })
@@ -41,7 +41,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
 
   'POST ears': async (r) => { const b = await body(r, 4000); if (!verify('call', b.token)) return fail(401, 'call_over'); if (limited('ears:' + ip(r), 30, 600)) return fail(429, 'slow_down'); return json({ ears: await earsToken() }) },
 
-  'GET jolly': async () => { if (!config.elevenKey) return fail(503, 'not_ready'); return json({ takes: await jollyTakes() }, 200, { 'cache-control': 'private, max-age=86400' }) },
+  'GET jolly': async () => { if (!config.elevenKey) return fail(503, 'not_ready'); const takes = await jollyTakes(); return json({ takes }, 200, takes.length === JOLLY.length ? { 'cache-control': 'private, max-age=86400' } : {}) },
 
   'POST say': async (r) => {
     const b = await body(r, 12_000), call = verify<{ sid: string }>('call', b.token); if (!call) return fail(401, 'call_over')

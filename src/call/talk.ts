@@ -44,7 +44,7 @@ export class Talk {
       cue: (n) => this.cue(n), start: () => { this.fails = 0 }, track: (m) => { if (this.turn === t) { this.actor.mode = 'speaking'; this.actor.speak(m, () => this.snd.now) } },
       words: (w) => { this.recent = (this.recent + ' ' + w).slice(-400); this.on.words('santa', w) },
     })
-    this.turn = t; this.ears.voiced = 0; if (this.live) this.actor.mode = 'thinking'; void this.stream(t, { token: this.ticket!.token, takes: this.takes.has('ho1'), ...body })
+    this.turn = t; this.ears.voiced = 0; if (this.live) this.actor.mode = 'thinking'; void this.stream(t, { token: this.ticket!.token, takes: !!this.pick('ho'), ...body })
   }
   private async stream(t: Turn, body: unknown) {
     let why = ''

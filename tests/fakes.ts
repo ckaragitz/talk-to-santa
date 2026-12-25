@@ -3,12 +3,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { definition } from '../server/santa.ts'
 
-export interface World { url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean }; callsToday: number; agents: any[]; environments: any[]; delay: number; voiceStatus: (model: string) => number }
+export interface World { url: string; close(): void; seen: { created: any[]; sent: { sid: string; events: any[] }[]; tts: any[]; interrupts: number; calls: string[] }; script: (text: string) => string | { text: string; drop?: number; stop?: string; error?: boolean }; callsToday: number; agents: any[]; environments: any[]; delay: number; voiceStatus: (model: string) => number; voiceLimit: number; voicePeak: number }
 const read = async (r: IncomingMessage) => { const c: Buffer[] = []; for await (const d of r) c.push(d as Buffer); const s = Buffer.concat(c).toString(); return s ? JSON.parse(s) : {} }
 
 export async function world(port = 0): Promise<World> {
   const seen: World['seen'] = { created: [], sent: [], tts: [], interrupts: 0, calls: [] }, streams = new Map<string, Set<ServerResponse>>(), live = new Map<string, { stop: boolean }>(); let n = 0
-  const w: World = { url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, agents: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: definition().metadata }], environments: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], delay: 4, voiceStatus: () => 200 }
+  const w: World = { url: '', close: () => { srv.closeAllConnections(); srv.close() }, seen, script: () => '[wave] Ho ho ho! Merry Christmas! [curious] Who is calling me today?', callsToday: 0, agents: [{ id: 'agent_other', metadata: {} }, { id: 'agent_santa', version: 1, metadata: definition().metadata }], environments: [{ id: 'env_pole', metadata: { app: 'talk-to-santa' } }], delay: 4, voiceStatus: () => 200, voiceLimit: 3, voicePeak: 0 }
+  let talking = 0
   const srv = createServer(async (req, res) => {
     const u = new URL(req.url!, 'http://x'), p = u.pathname, json = (o: unknown, s = 200) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }; seen.calls.push(`${req.method} ${p}`)
     const kept = p.startsWith('/v1/agents') ? w.agents : p.startsWith('/v1/environments') ? w.environments : null
@@ -40,6 +41,8 @@ export async function world(port = 0): Promise<World> {
     if (p === '/v1/single-use-token/realtime_scribe') return json({ token: 'sutkn_test' })
     if (/^\/v1\/text-to-speech\//.test(p)) {
       const b = await read(req); seen.tts.push({ ...b, voice: p.split('/')[3] }); const st = w.voiceStatus(b.model_id); if (st !== 200) return json({ detail: 'no' }, st)
+      if (talking >= w.voiceLimit) return json({ detail: 'too many at once' }, 429)
+      w.voicePeak = Math.max(w.voicePeak, ++talking); let free = () => { talking--; free = () => {} }; res.on('finish', () => free()); res.on('close', () => free())
       res.writeHead(200, { 'content-type': 'application/json' }); const chars: string[] = [...b.text], per = 0.062, at = chars.map((_, i) => i * per)
       for (let i = 0; i < chars.length; i += 12) {
         const c = chars.slice(i, i + 12), k = Math.round(c.length * per * 24000), pcm = Buffer.alloc(k * 2); for (let j = 0; j < k; j++) { const t = i * per + j / 24000, ch = chars[Math.min(chars.length - 1, Math.floor(t / per))], on = /[aeiouy]/i.test(ch) ? 1 : /[a-z]/i.test(ch) ? 0.35 : 0; pcm.writeInt16LE(Math.round(on * 7000 * (Math.sin(2 * Math.PI * 112 * t) + 0.5 * Math.sin(2 * Math.PI * 224 * t) + 0.35 * Math.sin(2 * Math.PI * 560 * t)) * 0.55), j * 2) }

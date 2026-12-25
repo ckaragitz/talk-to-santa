@@ -59,7 +59,7 @@ export class Utterance {
   }
   sound(i: number, f: Float32Array, t?: Timing) {
     const s = this.segs[i]; if (!s || this.stopped) return
-    if (t?.chars.length) { const last = s.timing.end.at(-1) ?? 0, off = t.start[0] + 0.03 < last ? s.len : 0; s.timing.chars.push(...t.chars); s.timing.start.push(...t.start.map((x) => x + off)); s.timing.end.push(...t.end.map((x) => x + off)) }
+    if (t?.chars.length) { s.timing.chars.push(...t.chars); s.timing.start.push(...t.start); s.timing.end.push(...t.end) }
     if (f.length) { s.wait.push(f); s.len += f.length / RATE } this.pump()
   }
   /** Add a ready-made line after whatever he has said so far. */

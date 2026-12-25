@@ -13,6 +13,8 @@ export const config = {
   get environmentId() { return env('SANTA_ENVIRONMENT_ID') },
   get voiceId() { return env('SANTA_VOICE_ID') },
   get voiceModel() { return env('SANTA_VOICE_MODEL') || 'eleven_v4_turbo' },
+  /** how many voice requests the ElevenLabs plan allows at once */
+  get voiceLines() { return Math.round(num('VOICE_LINES', 3)) },
   /** hard ceiling per call, enforced by Anthropic */
   get callCents() { return Math.round(num('CALL_BUDGET_CENTS', 150)) },
   get callMinutes() { return num('CALL_MINUTES', 20) },
