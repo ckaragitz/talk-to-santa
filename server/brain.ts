@@ -22,14 +22,14 @@ export function santaIds() {
 
 /** Counting today's calls needs no database: Anthropic already keeps the list. */
 export async function callsToday(agent: string, stopAt: number) {
-  let n = 0; for await (const _ of claude().beta.sessions.list({ agent_id: agent, 'created_at[gte]': new Date(Date.now() - 864e5).toISOString(), include_archived: true, limit: Math.min(100, stopAt) })) if (++n >= stopAt) break
+  let n = 0; for await (const s of claude().beta.sessions.list({ agent_id: agent, 'created_at[gte]': new Date(Date.now() - 864e5).toISOString(), include_archived: true, limit: Math.min(100, stopAt) })) if (s.metadata?.kind !== 'test' && ++n >= stopAt) break
   return n
 }
 
 export async function startCall() {
   const { agent, environment } = await santaIds()
   if ((await callsToday(agent, config.callsPerDay)) >= config.callsPerDay) return null
-  const s = await claude().beta.sessions.create({ agent, environment_id: environment, title: 'Santa call', metadata: { app: APP }, budget: { type: 'limit', max_list_cost: { amount: String(config.callCents), currency: 'USD' } } })
+  const s = await claude().beta.sessions.create({ agent, environment_id: environment, title: 'Santa call', metadata: { app: APP, kind: process.env.SANTA_REHEARSAL ? 'test' : 'call' }, budget: { type: 'limit', max_list_cost: { amount: String(config.callCents), currency: 'USD' } } })
   return s.id
 }
 
@@ -39,9 +39,14 @@ export type Line = { segment: Segment } | { name: string } | { bye: true } | { o
 
 /** Send one turn and yield Santa's reply, sentence by sentence, as it is written. */
 export async function* reply(sid: string, text: string, o: { signal: AbortSignal; afterInterrupt?: boolean; onFirst?: () => void }): AsyncGenerator<Line> {
-  const ev = claude().beta.sessions.events, stream = await ev.stream(sid, { event_deltas: ['agent.message'] }, { signal: o.signal })
-  let sent: Awaited<ReturnType<typeof ev.send>>
-  try { sent = await ev.send(sid, { events: [{ type: 'user.message', content: [{ type: 'text', text }] }] }) } catch (e) { stream.controller.abort(); if (e instanceof Anthropic.BadRequestError) { yield { over: 'budget' }; return } throw e }
+  const ev = claude().beta.sessions.events, open = ev.stream(sid, { event_deltas: ['agent.message'] }, { signal: o.signal }), send = () => ev.send(sid, { events: [{ type: 'user.message', content: [{ type: 'text', text }] }] })
+  // the two requests race side by side to save a round trip; after an interruption the order matters, so then they take turns
+  let stream: Awaited<typeof open>, sent: Awaited<ReturnType<typeof send>>
+  if (o.afterInterrupt) await open
+  const both = await Promise.allSettled([open, send()])
+  if (both[0].status === 'rejected') throw both[0].reason
+  stream = both[0].value
+  try { if (both[1].status === 'rejected') throw both[1].reason; sent = both[1].value } catch (e) { stream.controller.abort(); if (e instanceof Anthropic.BadRequestError) { yield { over: 'budget' }; return } throw e }
   const mineId = (sent as any).data?.[0]?.id as string | undefined
   const parser = new StageParser(), fed = new Map<string, string>(); let mine = !o.afterInterrupt, spoke = false, cut = false, before = '', skips = 0
   const lines = function* (s: Script): Generator<Line> {
