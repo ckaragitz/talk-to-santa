@@ -20,6 +20,9 @@ test('the family code: wrong guesses fail and are slowed', async () => {
   const r = await (resetLimits(), post('enter', { code: 'JINGLEBELLS2026' })); assert.equal(r.status, 200); assert.match(r.headers.get('set-cookie')!, /HttpOnly; SameSite=Strict/)
 })
 test('changing the family code locks everyone out', async () => { process.env.FAMILY_CODE = 'another long code'; assert.equal((await post('call', {})).status, 401); process.env.FAMILY_CODE = 'Jingle Bells 2026' })
+test('a seven-letter family code works, in any case, and anything shorter is refused', async () => {
+  process.env.FAMILY_CODE = 'Snowman'; assert.equal((await post('enter', { code: 'snowman' })).status, 200); assert.equal((await post('enter', { code: 'snowmen' })).status, 401); process.env.FAMILY_CODE = 'Snowma'; assert.equal((await post('enter', { code: 'Snowma' })).status, 401); process.env.FAMILY_CODE = 'Jingle Bells 2026'
+})
 test('no family code, no calls', async () => { process.env.FAMILY_CODE = ''; assert.equal((await post('call', {})).status, 401); assert.equal((await post('enter', { code: '' })).status, 503); process.env.FAMILY_CODE = 'Jingle Bells 2026' })
 test('other sites, wrong types and huge or broken bodies are refused', async () => {
   assert.equal((await post('call', {}, { origin: 'https://evil.test' })).status, 403); assert.equal((await post('call', {}, { 'content-type': 'text/plain' })).status, 415); assert.equal((await post('call', '{')).status, 400); assert.equal((await post('call', '[1]')).status, 400); assert.equal((await post('call', { a: 'x'.repeat(70_000) })).status, 413); assert.equal((await post('nope', {})).status, 404); assert.equal((await post('status', {})).status, 405); assert.equal((await post('call', {}, { origin: 'null' })).status, 403)

@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { claude, interrupt, reply, startCall, tidy } from './brain.ts'
-import { codeMatches, config, limited, sign, verify } from './config.ts'
+import { codeMatches, codeReady, config, limited, sign, verify } from './config.ts'
 import { opening, plain, readChild, turn, type Heard } from './context.ts'
 import { earsToken, JOLLY, jollyTakes, speak, voiceId, type Chunk } from './voice.ts'
 
@@ -22,7 +22,7 @@ async function body(r: Request, max: number): Promise<any> {
 class Oops extends Error { constructor(readonly status: number, readonly code: string) { super(code) } }
 
 const routes: Record<string, (r: Request) => Promise<Response>> = {
-  'GET status': async (r) => json({ open: family(r), ready: { code: config.familyCode.length >= 8, brain: !!config.anthropicKey, voice: !!config.elevenKey } }),
+  'GET status': async (r) => json({ open: family(r), ready: { code: codeReady(), brain: !!config.anthropicKey, voice: !!config.elevenKey } }),
 
   'POST enter': async (r) => {
     if (!config.familyCode) return fail(503, 'not_ready')
