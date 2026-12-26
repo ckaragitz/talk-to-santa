@@ -86,10 +86,11 @@ export class Stage {
 
     const fs = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`
     this.down = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } }, depthTest: false, depthWrite: false, vertexShader: fs,
-      fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first; vec3 s(vec2 o){ vec3 c = min(texture2D(t, vUv + o * px).rgb, 12.); return first > .5 ? c * smoothstep(.9, 2.2, max(c.r, max(c.g, c.b))) : c; }
+      fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first; vec3 s(vec2 o){ vec3 c = texture2D(t, vUv + o * px).rgb; if (any(isnan(c)) || any(isinf(c))) return vec3(0.); c = clamp(c, 0., 12.); return first > .5 ? c * smoothstep(.9, 2.2, max(c.r, max(c.g, c.b))) : c; }
         void main(){ vec3 c = s(vec2(0)) * 4.; c += s(vec2(2,2)) + s(vec2(-2,2)) + s(vec2(2,-2)) + s(vec2(-2,-2)); c += 2. * (s(vec2(2,0)) + s(vec2(-2,0)) + s(vec2(0,2)) + s(vec2(0,-2))); gl_FragColor = vec4(c / 16., 1.); }` })
     this.post = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, b0: { value: null }, b1: { value: null }, b2: { value: null }, uTime: this.u.uTime, uRes: { value: new THREE.Vector2() }, uExp: { value: 1.0 } }, depthTest: false, depthWrite: false, vertexShader: fs,
       fragmentShader: NOISE + /* glsl */ `varying vec2 vUv; uniform sampler2D t, b0, b1, b2; uniform float uTime, uExp; uniform vec2 uRes;
+        vec3 s(vec2 p){ vec3 c = texture2D(t, p).rgb; return any(isnan(c)) || any(isinf(c)) ? vec3(.02) : clamp(c, 0., 20.); }
         // AgX-style tone curve (Troy Sobotka / Benjamin Wrensch fit) with a little extra punch
         vec3 agx(vec3 v){
           v = mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104) * v;
@@ -97,8 +98,8 @@ export class Stage {
           v = 15.5*x4*x2 - 40.14*x4*v + 31.96*x4 - 6.868*x2*v + .4298*x2 + .1191*v - .00232;
           v = mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116) * v; return v; }
         void main(){
-          vec2 q = vUv - .5, o = .62 / uRes; vec3 c = texture2D(t, vUv).rgb * .36;                       // a phone's small lens is never pin sharp
-          c += (min(texture2D(t, vUv + vec2(o.x, o.y)).rgb, 20.) + min(texture2D(t, vUv + vec2(-o.x, o.y)).rgb, 20.) + min(texture2D(t, vUv + vec2(o.x, -o.y)).rgb, 20.) + min(texture2D(t, vUv - o).rgb, 20.)) * .16;
+          vec2 q = vUv - .5, o = .62 / uRes; vec3 c = s(vUv) * .36;                       // a phone's small lens is never pin sharp
+          c += (s(vUv + vec2(o.x, o.y)) + s(vUv + vec2(-o.x, o.y)) + s(vUv + vec2(o.x, -o.y)) + s(vUv - o)) * .16;
           c += texture2D(b0, vUv).rgb * .05 + texture2D(b1, vUv).rgb * .06 + texture2D(b2, vUv).rgb * .07;
           c *= uExp * (1. - .42 * dot(q, q) * 1.6);
           c = agx(c); float l = dot(c, vec3(.2126,.7152,.0722)); c = pow(max(c, 0.), vec3(1.16)); c = mix(vec3(pow(l, 1.16)), c, 1.16);

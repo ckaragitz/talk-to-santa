@@ -30,7 +30,8 @@ export class Props {
   private pages: THREE.Mesh[] = []
   private bookHalves: THREE.Group[] = []
   private listTex: THREE.CanvasTexture
-  private bookTex: THREE.CanvasTexture
+  /** the two spreads of the story, both drawn before the call, so nothing has to be sent to the screen while a page turns */
+  private spreads: THREE.CanvasTexture[] = []; private pageMats: THREE.ShaderMaterial[] = []
   private cookieBite: THREE.Mesh[] = []
   private teddyArm: THREE.Group
   private check = 0
@@ -84,7 +85,7 @@ export class Props {
     const ck = add('cookie', M(25, DESK_Y + 5.2, 46.2, -0.1, -0.32), false, 1.18); const whole = cookie(ck), bitten = cookie(ck, true); bitten.visible = false; this.cookieBite = [whole as unknown as THREE.Mesh, bitten as unknown as THREE.Mesh]
 
     // ---- the present he is wrapping
-    const gift = add('gift', M(0, DESK_Y, 47, 0)); const paper = canvas(256, 256, (c) => { c.fillStyle = '#0f6a37'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#f7f1df'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) star(c, 32 + x * 64 + (y % 2) * 32, 32 + y * 64, 13) }); paper.wrapS = paper.wrapT = THREE.RepeatWrapping
+    const gift = add('gift', M(0, DESK_Y, 44.5, 0)); const paper = canvas(256, 256, (c) => { c.fillStyle = '#0f6a37'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#f7f1df'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) star(c, 32 + x * 64 + (y % 2) * 32, 32 + y * 64, 13) }); paper.wrapS = paper.wrapT = THREE.RepeatWrapping
     mesh(round(14, 9.5, 10), paint('#ffffff', 0.38, paper, undefined, 1.4, 'PAPER'), gift, [0, 4.75, 0])
     this.ribbon = new THREE.Group(); gift.add(this.ribbon); const satin = of('SATIN', '#b30f1c', 0.34)
     mesh(round(1.7, 9.75, 10.25), satin, this.ribbon, [0, 4.75, 0])
@@ -115,27 +116,34 @@ export class Props {
     rod(list); this.roller = new THREE.Group(); list.add(this.roller); rod(this.roller); this.unroll(0)
     // ---- quill in its inkwell; the origin is the nib
     const well = new THREE.Group(); well.position.set(-32, DESK_Y, 43); stage.scene.add(well); mesh(lathe([[0, 0.05], [2.3, 0.05], [2.5, 0.5], [2.4, 2.2], [1.5, 3.0], [1.45, 3.6], [1.1, 3.6], [1.1, 1]]), paint('#1c2a55', 0.12), well)
-    const quill = add('quill', M(-32, DESK_Y + 0.8, 43, 0, -0.16, 0.12)); mesh(new THREE.CylinderGeometry(0.2, 0.07, 17, 8), paint('#e9d9b4', 0.5), quill, [0, 8.5, 0]); mesh(new THREE.ConeGeometry(0.16, 1.4, 8), gold, quill, [0, 0.5, 0], [Math.PI, 0, 0])
-    const fs = new THREE.Shape(); fs.moveTo(0, 0); fs.bezierCurveTo(2.6, 2.5, 3.0, 9, 0.9, 13.5); fs.bezierCurveTo(-0.9, 11, -2.0, 4, 0, 0); const fg = new THREE.ShapeGeometry(fs, 16), fp = fg.getAttribute('position'); for (let i = 0; i < fp.count; i++) fp.setZ(i, 0.12 * fp.getX(i) ** 2 + 0.012 * fp.getY(i) ** 2); fg.computeVertexNormals(); mesh(fg, paint('#f7f3ea', 0.7), quill, [0, 9, 0])
+    const quill = add('quill', M(-32, DESK_Y + 0.8, 43, -0.7, -0.05, 0.06)); mesh(new THREE.CylinderGeometry(0.17, 0.07, 12, 8), paint('#e9d9b4', 0.5), quill, [0, 6, 0]); mesh(new THREE.ConeGeometry(0.16, 1.4, 8), gold, quill, [0, 0.5, 0], [Math.PI, 0, 0])
+    // the feather: soft barbs either side of the shaft, split here and there, curling back at the tip
+    const vane = canvas(256, 768, (c) => {
+      const y0 = 760, H = 750, side = (k: number, s: number) => (s > 0 ? 104 : 74) * Math.sin(Math.min(1, k * 1.25 + 0.12) * Math.PI * 0.5) * Math.sqrt(Math.max(0, 1 - k ** 5)) * (1 - 0.12 * Math.sin(k * 9 + s))
+      c.lineCap = 'round'; for (const s of [-1, 1]) for (let i = 0; i < 430; i++) { const k = i / 430, notch = Math.sin(i * 0.19 + s * 2) > 0.93 || (k > 0.55 && Math.sin(i * 0.083 + s) > 0.97) ? 0.45 : 1, w = side(k, s) * notch * (0.96 + 0.04 * Math.sin(i * 7.1)), x = 118, y = y0 - k * H * 0.97, g = 232 + 18 * Math.sin(i * 1.7) - 22 * (i % 7 === 0 ? 1 : 0); c.strokeStyle = `rgb(${g},${g - 4},${g - 12})`; c.lineWidth = 3.4; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + s * w * 0.6, y - 16, x + s * w, y - 46 - 20 * k); c.stroke() }
+      c.strokeStyle = '#d9c391'; c.lineWidth = 7; c.beginPath(); c.moveTo(118, 768); c.lineTo(118, 60); c.stroke()
+    }); vane.generateMipmaps = false; vane.minFilter = THREE.LinearFilter
+    const fg = new THREE.PlaneGeometry(5, 15, 6, 16), fp = fg.getAttribute('position'); for (let i = 0; i < fp.count; i++) { const x = fp.getX(i) + 0.2, y = fp.getY(i) + 7.5; fp.setXYZ(i, x + 0.012 * y * y * 0.6, y, -0.05 * x * x - 0.012 * y * y) } fg.computeVertexNormals(); mesh(fg, paint('#ffffff', 0.85, vane), quill, [0, 10.5, 0])
 
     // ---- the big storybook
-    const book = add('book', M(-54, DESK_Y + 10.6, 39, 0.25, -0.1)); this.bookTex = canvas(1024, 640, () => {}); const cover = cloth('PAINT', u, { normal: tex.leather }, { color: '#7a1420', rough: 0.45 }), pageM = paint('#ffffff', 0.9, this.bookTex)
+    const book = add('book', M(-22, -67, 29, 0.2, -0.3), true); this.spreads = [0, 1].map(() => canvas(1024, 640, () => {})); const cover = cloth('PAINT', u, { normal: tex.leather }, { color: '#7a1420', rough: 0.45 }), page = (i: number) => paint('#ffffff', 0.9, this.spreads[i]); this.pageMats = [page(0), page(0)]
     for (const s of [-1, 1]) {
       const h = new THREE.Group(); book.add(h); this.bookHalves.push(h); mesh(round(15.5, 21, 0.7), cover, h, [s * 7.9, 0, -0.75]); mesh(round(14.2, 19.6, 1.2), paint('#f3e6c6', 0.9), h, [s * 7.3, 0, 0.15])
-      const pg = new THREE.PlaneGeometry(14, 19.4, 14, 1), p = pg.getAttribute('position'), t = pg.getAttribute('uv'); for (let i = 0; i < p.count; i++) { const k = (p.getX(i) + 7) / 14; t.setX(i, s < 0 ? k * 0.5 : 0.5 + k * 0.5); p.setZ(i, 0.5 * Math.sin(k * Math.PI)) } pg.computeVertexNormals(); mesh(pg, pageM, h, [s * 7.15, 0, 0.82])
+      const pg = new THREE.PlaneGeometry(14, 19.4, 14, 1), p = pg.getAttribute('position'), t = pg.getAttribute('uv'); for (let i = 0; i < p.count; i++) { const k = (p.getX(i) + 7) / 14; t.setX(i, s < 0 ? k * 0.5 : 0.5 + k * 0.5); p.setZ(i, 0.5 * Math.sin(k * Math.PI)) } pg.computeVertexNormals(); mesh(pg, this.pageMats[s < 0 ? 0 : 1], h, [s * 7.15, 0, 0.82])
       for (const y of [9.8, -9.8]) mesh(round(2.4, 2.4, 0.95), gold, h, [s * 14.6, y, -0.75])
     }
-    const turn = new THREE.Group(); book.add(turn); const leaf = new THREE.PlaneGeometry(14, 19.4, 16, 1); leaf.translate(7.1, 0, 0); this.pages = [mesh(leaf, paint('#f6ecd2', 0.9), turn, [0, 0, 1.3])]; this.pages[0].visible = false
+    // the page that turns: the old right-hand page on its front, the new left-hand page on its back
+    this.pages = [0, 1].map((i) => { const g = new THREE.PlaneGeometry(14, 19.4, 20, 1), t = g.getAttribute('uv'), m = page(i); m.side = THREE.FrontSide; if (i) (g.index!.array as Uint16Array).reverse(); for (let j = 0; j < t.count; j++) t.setX(j, 0.5 + (i ? -0.5 : 0.5) * t.getX(j)); const o = mesh(g, m, book); o.visible = false; return o })
     mesh(new THREE.CylinderGeometry(0.9, 0.9, 21, 14), cover, book, [0, 0, -0.9]); this.setBook(0)
 const cov = canvas(512, 704, (c) => { c.fillStyle = '#7a1420'; c.fillRect(0, 0, 512, 704); c.strokeStyle = '#e8bd5a'; c.lineWidth = 10; c.strokeRect(34, 34, 444, 636); c.lineWidth = 3; c.strokeRect(52, 52, 408, 600); c.fillStyle = '#f0cb6e'; c.textAlign = 'center'; c.font = 'italic bold 78px Georgia, serif'; c.fillText('Christmas', 256, 180); c.fillText('Stories', 256, 268); star(c, 256, 440, 104); c.fillStyle = '#7a1420'; star(c, 256, 440, 70); c.fillStyle = '#f0cb6e'; star(c, 256, 440, 44); for (const x of [120, 392]) star(c, x, 590, 22) })
     mesh(new THREE.PlaneGeometry(14.6, 20), paint('#ffffff', 0.4, cov), this.bookHalves[0], [-7.9, 0, -1.13], [0, Math.PI, 0])
 
     // ---- candy cane
-    const stripes = canvas(64, 64, (c) => { c.fillStyle = '#fff8f2'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#c80f1e'; c.beginPath(); c.moveTo(0, 0); c.lineTo(32, 0); c.lineTo(64, 64); c.lineTo(32, 64); c.fill() }); stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping
+    const stripes = canvas(64, 64, (c) => { c.fillStyle = '#fff8f2'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#c80f1e'; for (const x of [-64, 0]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 32, 0); c.lineTo(x + 96, 64); c.lineTo(x + 64, 64); c.fill() } }); stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping
     const cane = add('cane', M(-26, -61, 28, 0, 0, -Math.PI / 2), true, 1.3); mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -6, 0], [0, 0, 0], [0, 4, 0], [0.7, 6.1, 0], [2.4, 6.9, 0], [4.1, 6.1, 0], [4.6, 4.2, 0]].map((p) => new THREE.Vector3(...(p as [number, number, number])))), 80, 0.72, 14), paint('#ffffff', 0.2, stripes, undefined, 1), cane); const cu = (cane.children[0] as THREE.Mesh).geometry.getAttribute('uv'); for (let i = 0; i < cu.count; i++) cu.setX(i, cu.getX(i) * 9)
 
     for (const root of [...Object.values(this.items).map((i) => i.obj), desk, plate, well]) { const c = root.clone(true); const A: THREE.Object3D[] = [], B: THREE.Object3D[] = []; root.traverse((o) => { A.push(o) }); c.traverse((o) => { B.push(o) }); if (root !== desk && root !== plate && root !== well) A.forEach((o, i) => { if (i && o !== this.steam) this.pairs.push([o, B[i]]) }); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.geometry.type === 'PlaneGeometry' && root === this.items.mug.obj) m.visible = false; m.material = flat } }); if (root === desk) continue; c.matrixAutoUpdate = root.matrixAutoUpdate; if (!root.matrixAutoUpdate) c.matrix = root.matrix; stage.shadowScene.add(c); const it = Object.values(this.items).find((i) => i.obj === root); if (it) (it as Prop & { shadow?: THREE.Object3D }).shadow = c }
-    this.drawList(); this.drawBook(0); this.setWrap(1)
+    this.drawList(); this.spreads.forEach((t, i) => { this.drawBook(t, i); stage.renderer.initTexture(t) }); this.setWrap(1)
   }
 
   /** The thing on the desk under this point of the picture (-1..1 both ways, up is up), a little generously for small fingers. */
@@ -156,7 +164,7 @@ const cov = canvas(512, 704, (c) => { c.fillStyle = '#7a1420'; c.fillRect(0, 0, 
   checkPoint(k: number, out = new THREE.Vector3()) { const a = Math.min(1, k / 0.4), b = Math.max(0, (k - 0.4) / 0.6), px = 100 + 20 * a + 52 * b, py = 334 + 24 * a - 74 * b; return out.set((px / 768 - 0.5) * 23, -0.2 - (py / 1152) * 32, 1.1).multiplyScalar(0.86) }
 
   /** Where the ribbon end is on its way up the side of the box and over to the knot, in the gift's space. */
-  ribbonPoint(side: number, k: number, out = new THREE.Vector3()) { const L = 9.6 + 7.1, l = k * L; return l < 9.6 ? out.set(side * 7.16, l, 0) : out.set(side * (7.1 - (l - 9.6)), 9.72, 0) }
+  ribbonPoint(side: number, k: number, out = new THREE.Vector3(), off = 0) { const L = 9.6 + 7.1, l = k * L; return l < 9.6 ? out.set(side * (7.16 + off), l, 0) : out.set(side * (7.1 - (l - 9.6)), 9.72 + off, 0) }
   private strip(g: THREE.BufferGeometry, at: (k: number, p: THREE.Vector3) => void, wide: THREE.Vector3) {
     const P = g.getAttribute('position') as THREE.BufferAttribute, n = P.count / 2 - 1, p = new THREE.Vector3(); for (let i = 0; i <= n; i++) { at(i / n, p); P.setXYZ(i * 2, p.x - wide.x, p.y - wide.y, p.z - wide.z); P.setXYZ(i * 2 + 1, p.x + wide.x, p.y + wide.y, p.z + wide.z) } P.needsUpdate = true; g.computeVertexNormals()
   }
@@ -171,11 +179,21 @@ const cov = canvas(512, 704, (c) => { c.fillStyle = '#7a1420'; c.fillRect(0, 0, 
   /** Explicit placement, for things carried between two hands. */
   place(name: PropName, m: THREE.Matrix4) { const p = this.items[name]; p.stowed = false; p.obj.visible = true; p.held = 'both'; p.obj.matrix.copy(m) }
   bite(b: boolean) { this.cookieBite[0].visible = !b; this.cookieBite[1].visible = b }
-  teddyWave(a: number) { this.teddyArm.rotation.set(0, 0, a) }
+  /** 0 the arm hangs by his side, 1 it is up beside his head, well clear of it and a little toward you; `wag` swings the paw. */
+  teddyWave(k: number, wag = 0) { this.teddyArm.rotation.set(-0.35 * k, -0.3 * k, 1.72 * k + wag); this.teddyArm.position.set(3.2 + 0.5 * k, 7.2 - 0.3 * k, 0.6 + 0.9 * k) }
   private hand(side: Side) { return this.santa.body.pin(side + 'Hand', new THREE.Matrix4()) }
 
   setBook(open: number) { this.bookHalves[0].rotation.y = (1 - open) * Math.PI * 0.985; this.bookHalves[1].rotation.y = 0; this.bookHalves[0].position.z = (1 - open) * 1.9 }
-  turnPage(k: number) { const p = this.pages[0]; p.visible = k > 0 && k < 1; p.parent!.rotation.y = -k * Math.PI; const a = p.geometry.getAttribute('position'); for (let i = 0; i < a.count; i++) { const x = a.getX(i) / 14; a.setZ(i, Math.sin(x * Math.PI) * 2.2 * Math.sin(k * Math.PI)) } a.needsUpdate = true; p.geometry.computeVertexNormals() }
+  /** A point on the turning page, `s` of the way from the spine to its edge. The paper bends as it is drawn over, and its edge stays nearer the book than a stiff board's would. */
+  leaf(k: number, s: number, out = new THREE.Vector3()) {
+    const a = k * Math.PI, f = 0.95 * Math.sin(a), t0 = a - f, L = 14, x = f < 0.01 ? s * L * Math.cos(a) : (L / (2 * f)) * (Math.sin(t0 + 2 * f * s) - Math.sin(t0)), z = f < 0.01 ? s * L * Math.sin(a) : (L / (2 * f)) * (Math.cos(t0) - Math.cos(t0 + 2 * f * s))
+    return out.set(x + 0.1 * Math.cos(a), 0, 0.88 + z + 0.5 * Math.sin(s * Math.PI) * Math.cos(a) ** 2)
+  }
+  /** 0 the first spread lies open, 1 the second. */
+  turnPage(k: number) {
+    const on = k > 0 && k < 1, p = new THREE.Vector3(); this.pageMats[0].uniforms.uTint.value = this.spreads[k >= 1 ? 1 : 0]; this.pageMats[1].uniforms.uTint.value = this.spreads[k > 0 ? 1 : 0]
+    for (const m of this.pages) { m.visible = on; if (!on) continue; const a = m.geometry.getAttribute('position') as THREE.BufferAttribute, n = a.count / 2; for (let i = 0; i < n; i++) { this.leaf(k, i / (n - 1), p); a.setXYZ(i, p.x, 9.7, p.z); a.setXYZ(n + i, p.x, -9.7, p.z) } a.needsUpdate = true; m.geometry.computeVertexNormals() }
+  }
 
   setChild(name: string) { this.childName = name; this.drawList() }
   setCheck(n: number) { if (n !== this.check) { this.check = n; this.drawList() } }
@@ -190,17 +208,17 @@ const cov = canvas(512, 704, (c) => { c.fillStyle = '#7a1420'; c.fillRect(0, 0, 
   }
 
   /** Two hand-drawn story spreads. */
-  drawBook(page: number) {
-    const c = this.bookTex.image.getContext('2d') as CanvasRenderingContext2D; c.fillStyle = '#f8eed6'; c.fillRect(0, 0, 1024, 640); const sky = c.createLinearGradient(0, 40, 0, 600); sky.addColorStop(0, '#12285c'); sky.addColorStop(1, '#4a6fae'); c.fillStyle = sky; c.fillRect(36, 40, 440, 560); c.fillStyle = '#fff'; for (let i = 0; i < 70; i++) { c.beginPath(); c.arc(40 + ((i * 137) % 430), 44 + ((i * 89) % 540), 1.5 + (i % 3) * 1.4, 0, 7); c.fill() }
+  private drawBook(on: THREE.CanvasTexture, page: number) {
+    const c = on.image.getContext('2d') as CanvasRenderingContext2D; c.fillStyle = '#f8eed6'; c.fillRect(0, 0, 1024, 640); const sky = c.createLinearGradient(0, 40, 0, 600); sky.addColorStop(0, '#12285c'); sky.addColorStop(1, '#4a6fae'); c.fillStyle = sky; c.fillRect(36, 40, 440, 560); c.fillStyle = '#fff'; for (let i = 0; i < 70; i++) { c.beginPath(); c.arc(40 + ((i * 137) % 430), 44 + ((i * 89) % 540), 1.5 + (i % 3) * 1.4, 0, 7); c.fill() }
     c.beginPath(); c.arc(380, 130, 44, 0, 7); c.fillStyle = '#ffeeb0'; c.fill(); c.fillStyle = '#eef4ff'; c.beginPath(); c.moveTo(36, 600); c.quadraticCurveTo(200, 440, 476, 520); c.lineTo(476, 600); c.fill()
     if (page % 2 === 0) { c.fillStyle = '#6b3d1f'; c.fillRect(150, 400, 130, 100); c.fillStyle = '#a4161f'; c.beginPath(); c.moveTo(130, 405); c.lineTo(215, 330); c.lineTo(300, 405); c.fill(); c.fillStyle = '#ffd76a'; c.fillRect(172, 430, 30, 34); c.fillRect(228, 430, 30, 34) }
     else { c.strokeStyle = '#7a4a22'; c.fillStyle = '#8b5a2b'; c.lineWidth = 9; c.beginPath(); c.ellipse(230, 410, 72, 42, 0, 0, 7); c.fill(); c.beginPath(); c.arc(318, 350, 34, 0, 7); c.fill(); for (const x of [185, 210, 255, 280]) { c.beginPath(); c.moveTo(x, 440); c.lineTo(x - 6, 510); c.stroke() } c.beginPath(); c.moveTo(310, 322); c.lineTo(292, 270); c.moveTo(300, 295); c.lineTo(276, 288); c.moveTo(328, 320); c.lineTo(346, 270); c.moveTo(338, 294); c.lineTo(362, 286); c.stroke(); c.fillStyle = '#e0202c'; c.beginPath(); c.arc(352, 356, 14, 0, 7); c.fill() }
     c.fillStyle = '#a4161f'; c.font = 'bold 120px Georgia, serif'; c.fillText(page % 2 ? 'R' : 'O', 556, 170); c.fillStyle = '#4a3520'; c.font = '34px Georgia, serif'; (page % 2 ? ['udolph had a', 'shiny red nose,', 'and it glowed', 'so very bright!'] : ['nce upon a time,', 'at the snowy', 'North Pole,', 'there was a', 'cozy little house.']).forEach((t, i) => c.fillText(t, i < 2 ? 650 : 556, 120 + i * 62 + (i > 1 ? 16 : 0)))
-    this.bookTex.needsUpdate = true
+    on.needsUpdate = true
   }
 
   /** 0 plain paper .. 1 ribbon meets at the top; bow 0..1 */
-  setWrap(k: number, bow = k >= 1 ? 1 : 0) { this.wrapped = k; this.strips.forEach((g, i) => this.strip(g, (t, p) => this.ribbonPoint(i ? 1 : -1, t * Math.max(0.001, k), p), new THREE.Vector3(0, 0, 0.85))); this.ribbon.visible = bow > 0.02; this.ribbon.scale.set(1, 1, THREE.MathUtils.smoothstep(bow, 0, 0.5) * 0.999 + 0.001); this.bow.scale.setScalar(Math.max(0.001, THREE.MathUtils.smoothstep(bow, 0.15, 1))) }
+  setWrap(k: number, bow = k >= 1 ? 1 : 0) { this.wrapped = k; this.strips.forEach((g, i) => this.strip(g, (t, p) => this.ribbonPoint(i ? 1 : -1, t * Math.max(0.001, k), p, 0.5 * THREE.MathUtils.smoothstep(t, 0.8, 1) * Math.min(1, (1 - k) * 6)), new THREE.Vector3(0, 0, 0.85))); this.ribbon.visible = bow > 0.02; this.ribbon.scale.set(1, 1, THREE.MathUtils.smoothstep(bow, 0, 0.5) * 0.999 + 0.001); this.bow.scale.setScalar(Math.max(0.001, THREE.MathUtils.smoothstep(bow, 0.15, 1))) }
 
   update(dt: number) {
     for (const [a, b] of this.pairs) { b.visible = a.visible; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale) }

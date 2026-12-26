@@ -92,7 +92,7 @@ void main() {
   if (s < smoothstep(.62, 1.05, e) * .62 + smoothstep(.82, 1., vL.y) * .40) discard;                                   // ragged, hair-thin edges
   vec3 T = normalize(vT + .16 * (f - .5) * cross(vT, vN)), N = normalize(vN), V = normalize(cameraPosition - vP), alb = uHair * (.62 + .55 * f) * (.80 + .4 * vL.z); float ao = mix(.30, 1., smoothstep(0., .4, vL.y)) * (1. - .35 * e);
   vec3 c = alb * irradiance(N) * ao * 1.2;
-  #define HL(L, C, k) { float d = dot(T, L), wr = clamp((dot(N, L) + .4) / 1.4, 0., 1.); vec3 h = normalize(L + V); float a = dot(normalize(T + N * .12), h), b = dot(normalize(T - N * .18), h); c += C * k * wr * (alb * (.35 + .65 * sqrt(max(1. - d * d, 0.))) + .10 * pow(max(1. - a * a, 0.), 70.) + (uHair + .05) * .35 * pow(max(1. - b * b, 0.), 18.)); }
+  #define HL(L, C, k) { float d = dot(T, L), wr = clamp((dot(N, L) + .4) / 1.4, 0., 1.); vec3 h = normalize(L + V); float a = dot(normalize(T + N * .12), h), b = dot(normalize(T - N * .18), h); c += C * k * wr * (alb * (.35 + .65 * sqrt(max(1. - d * d, 0.))) + .10 * powr(max(1. - a * a, 0.), 70.) + (uHair + .05) * .35 * powr(max(1. - b * b, 0.), 18.)); }
   HL(uKeyDir, uKeyCol, ao) HL(uFillDir, uFillCol, ao) HL(uFireDir, uFireCol, ao * .7) HL(uLampDir, uLampCol, ao * .7)
   gl_FragColor = vec4(c, 1.);
 }`

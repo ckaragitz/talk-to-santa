@@ -180,12 +180,12 @@ void main() {
   #ifdef ELF
     vec3 mk = vec3(0.); alb = vec3(.79, .50, .37);
     #ifdef FACE
-      alb = pow(texture(uAlbedo, vUv).rgb, vec3(2.2)); mk = texture(uOrm, vUv).rgb;
+      alb = powr(texture(uAlbedo, vUv).rgb, vec3(2.2)); mk = texture(uOrm, vUv).rgb;
     #endif
     alb *= uTone; alb = mix(alb, uHair * .55, mk.r * .85); alb *= 1. - vec3(.30, .48, .56) * mk.g * uFreckle; rough = .50 - .08 * mk.b;
     vec2 nd = (texture(uDetail, vUv * 9.).xy * 2. - 1.) * .5; nT = normalize(vec3(nd * .28, 1.));
   #elif defined(FACE)
-    vec3 a = texture(uAlbedo, vUv).rgb; alb = pow(a, vec3(2.2));
+    vec3 a = texture(uAlbedo, vUv).rgb; alb = powr(a, vec3(2.2));
     vec3 orm = texture(uOrm, vUv).rgb; ao = orm.r; rough = orm.g;
     vec3 n1 = texture(uNormal, vUv).xyz * 2. - 1., wr = texture(uWrinkle, vUv).xyz;
     vec3 d1 = texture(uDetail, vUv * 7.).xyz * 2. - 1., d2 = texture(uDetail, vUv * 17. + .37).xyz * 2. - 1.; vec2 nd = d1.xy * .62 + d2.xy * .42; float pore = clamp(length(nd) * 1.1, 0., 1.);
@@ -212,15 +212,15 @@ void main() {
     float hat = smoothstep(9.6, 6.9, vR.y - .12 * abs(vR.x)); ao *= mix(.34, 1., hat);
     float bd = smoothstep(-6.2, -2.0, vR.y - abs(vR.x) * .30 + 1.2); ao *= mix(.55, 1., bd);
   #endif
-  vec3 vis = vec3(pow(sh, .55), pow(sh, .85), sh) * mix(.6, 1., ao);
+  vec3 vis = vec3(powr(sh, .55), powr(sh, .85), sh) * mix(.6, 1., ao);
   vec3 c = skinLight(uKeyDir, uKeyCol, nr, ng, nb, V, alb, rough, vis);
   c += skinLight(uFillDir, uFillCol, nr, ng, nb, V, alb, rough, vec3(ao));
   c += skinLight(uFireDir, uFireCol * .6, nr, ng, nb, V, alb, rough, vec3(ao * .7));
   float side = 1. - .8 * smoothstep(4.6, 7.6, abs(vR.x));            // temples sit in the shade of hat and hair
   c += skinLight(uLampDir, uLampCol * side * .55, nr, ng, nb, V, alb, rough, vec3(ao * .7));
-  vec3 aoc = vec3(pow(ao, .7), ao, ao * ao * .3 + ao * .7);
+  vec3 aoc = vec3(powr(ao, .7), ao, ao * ao * .3 + ao * .7);
   c += alb * aoc * vec3(irradiance(nr).r, irradiance(ng).g, irradiance(nb).b);
-  float fr = .028 + .35 * pow(1. - max(dot(nb, V), 0.), 5.);
+  float fr = .028 + .35 * powr(1. - max(dot(nb, V), 0.), 5.);
   c += envMap(reflect(-V, nb), rough) * fr * ao * .45;
   gl_FragColor = vec4(c, 1.);
 #elif defined(EYE)
@@ -247,7 +247,7 @@ void main() {
   vec3 ko = transpose(uEyeM[EYEI]) * uKeyDir; iris *= 1. + .9 * max(0., -dot(normalize(qi + 1e-4), vec2(dot(ko, U), dot(ko, W)))) * smoothstep(.35, .9, r);
   float lat = abs(q.x);
   vec3 scl = mix(vec3(.66, .615, .585), vec3(.60, .42, .37), smoothstep(.95, 1.55, lat) * .75);
-  vec2 vq = q * 5. + fbm(q * 4.) * 1.4; float vein = pow(1. - abs(vn(vq * vec2(.7, 2.4)) * 2. - 1.), 18.) * smoothstep(.85, 1.5, rr);
+  vec2 vq = q * 5. + fbm(q * 4.) * 1.4; float vein = powr(1. - abs(vn(vq * vec2(.7, 2.4)) * 2. - 1.), 18.) * smoothstep(.85, 1.5, rr);
   scl = mix(scl, vec3(.62, .19, .16), vein * .42); scl *= .95 + .05 * vn(q * 9.);
   float limb = smoothstep(ri * .90, ri * 1.14, rr);
   vec3 alb = mix(iris, scl, limb);
@@ -258,7 +258,7 @@ void main() {
   vec3 c = EL(uKeyDir, uKeyCol, sh) + EL(uFillDir, uFillCol, 1.) + EL(uFireDir, uFireCol, .5) + EL(uLampDir, uLampCol, .5) + alb * irradiance(nn);
   // wet, sharp reflections - these make him look alive
   vec3 sn = normalize(mix(N, normalize(uEyeM[EYEI] * cn), bulge)); vec3 R = reflect(-V, sn);
-  float fr = .025 + .6 * pow(1. - max(dot(sn, V), 0.), 5.);
+  float fr = .025 + .6 * powr(1. - max(dot(sn, V), 0.), 5.);
   c += envMap(R, .02) * fr * 1.6;
   c += uKeyCol * sh * smoothstep(.962, .985, dot(R, uKeyDir)) * .22;
   vec3 fx = normalize(cross(vec3(0, 1, 0), uFillDir)), fy = cross(uFillDir, fx); vec2 sc = vec2(dot(R, fx), dot(R, fy)) / max(dot(R, uFillDir), .01);
@@ -289,7 +289,7 @@ void main() {
   float k = max(max(top * .72, bot * .5), 1. - smoothstep(0., .14, s) * 1.); 
   gl_FragColor = vec4(vec3(.045, .020, .014), clamp(k * .92, 0., .92) + e * 0.);
 #elif defined(WET)
-  vec3 R = reflect(-V, N); float fr = .03 + .5 * pow(1. - max(dot(N, V), 0.), 4.);
+  vec3 R = reflect(-V, N); float fr = .03 + .5 * powr(1. - max(dot(N, V), 0.), 4.);
   gl_FragColor = vec4(envMap(R, .1) * fr * .8 + uKeyCol * specBRDF(N, V, uKeyDir, .18, .03) * 1.2 + uFillCol * specBRDF(N, V, uFillDir, .2, .03) * 1.2, 1.);
 #else
   float l = clamp(dot(N, uKeyDir) * .5 + .5, 0., 1.);

@@ -53,7 +53,7 @@ const NOSE = /* glsl */ `
 varying vec3 vP, vN; uniform float uGlow;
 void main() {
   vec3 V = normalize(cameraPosition - vP), N = normalize(vN); float f = max(dot(N, V), 0.); vec3 alb = vec3(.42, .010, .012);
-  vec3 c = alb * (irradiance(N) + uKeyCol * max(dot(N, uKeyDir), 0.)) + mix(vec3(1.3, .03, .02), vec3(3.4, .42, .20), pow(f, 2.2)) * uGlow;          // light from inside, brightest where it is thickest
-  c += envMap(reflect(-V, N), .12) * (.04 + .5 * pow(1. - f, 5.)); vec3 H = normalize(V + uKeyDir); c += uKeyCol * .5 * pow(max(dot(N, H), 0.), 220.);
+  vec3 c = alb * (irradiance(N) + uKeyCol * max(dot(N, uKeyDir), 0.)) + mix(vec3(1.3, .03, .02), vec3(3.4, .42, .20), powr(f, 2.2)) * uGlow;          // light from inside, brightest where it is thickest
+  c += envMap(reflect(-V, N), .12) * (.04 + .5 * powr(1. - f, 5.)); vec3 H = normalize(V + uKeyDir); c += uKeyCol * .5 * powr(max(dot(N, H), 0.), 220.);
   gl_FragColor = vec4(c, 1.);
 }`

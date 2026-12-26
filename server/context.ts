@@ -17,10 +17,11 @@ export function now(tz: unknown, date = new Date()) {
   let zone = 'UTC'; try { zone = new Intl.DateTimeFormat('en-US', { timeZone: String(tz).slice(0, 60) }).resolvedOptions().timeZone } catch { /* keep UTC */ }
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', hourCycle: 'h23' }).formatToParts(date).map((x) => [x.type, x.value]))
   const h = Number(p.hour), d = Number(p.day), part = h < 5 ? 'the middle of the night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'bedtime'
-  const dec = p.month === 'December', where = dec && d === 25 ? 'It is Christmas Day. Santa flew all night, delivered everything, and is now home at the North Pole by the fire.'
+  const dec = p.month === 'December', after = dec ? d - 25 : p.month === 'January' ? d + 6 : 99, where = dec && d === 25 ? 'It is Christmas Day. Santa flew all night, delivered everything, and is now home at the North Pole by the fire.'
     : dec && d === 24 ? 'It is Christmas Eve. Santa is at the North Pole getting the sleigh ready to fly tonight, once children are asleep.'
     : dec && d < 24 ? `Christmas is in ${25 - d} sleep${25 - d === 1 ? '' : 's'}. Santa is at the North Pole, busy in the workshop.`
-    : 'It is not Christmas season. Santa is resting at the North Pole with the reindeer and dreaming up toys for next Christmas.'
+    : after <= 12 ? `Christmas Day was ${after === 1 ? 'yesterday' : `${after} days ago`}, and it is still Christmas time. Santa delivered everything on the night before Christmas Day. Now he is home at the North Pole, resting by the fire with his feet up and still full of Christmas, and he would love to hear about the new toys.`
+    : 'Christmas is a long way off. Santa is home at the North Pole with the reindeer, dreaming up toys for next Christmas, and as jolly as ever.'
   return `${p.weekday}, ${p.month} ${p.day}, ${part} where the child is. ${where}`
 }
 

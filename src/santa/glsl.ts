@@ -6,6 +6,9 @@ uniform sampler2D uEnv;
 uniform highp sampler2DShadow uShadow;
 uniform mat4 uShadowM;
 const float PI = 3.14159265;
+// rounding can leave a base a hair below zero, which has no power: one such pixel used to spread through the glow as a black patch
+float powr(float x, float y) { return pow(max(x, 0.), y); }
+vec3 powr(vec3 x, vec3 y) { return pow(max(x, vec3(0.)), y); }
 vec3 irradiance(vec3 n) {
   vec3 c = uSH[0]*.282095 + (uSH[1]*n.y + uSH[2]*n.z + uSH[3]*n.x)*.488603
     + 1.092548*(uSH[4]*n.x*n.y + uSH[5]*n.y*n.z + uSH[7]*n.x*n.z) + uSH[6]*.315392*(3.*n.z*n.z-1.) + uSH[8]*.546274*(n.x*n.x-n.y*n.y);
@@ -31,7 +34,7 @@ float ggx(float ndh, float a) { float d = ndh*ndh*(a*a-1.)+1.; return a*a/(PI*d*
 float specBRDF(vec3 n, vec3 v, vec3 l, float rough, float f0) {
   vec3 h = normalize(v + l); float ndl = max(dot(n,l),0.), ndv = max(dot(n,v),.05), ndh = max(dot(n,h),0.), vdh = max(dot(v,h),0.);
   float a = rough*rough, k = (rough+1.)*(rough+1.)/8., g = 1./((ndl*(1.-k)+k)*(ndv*(1.-k)+k)*4.);
-  return ggx(ndh,a)*g*(f0+(1.-f0)*pow(1.-vdh,5.))*ndl;
+  return ggx(ndh,a)*g*(f0+(1.-f0)*powr(1.-vdh,5.))*ndl;
 }
 `
 

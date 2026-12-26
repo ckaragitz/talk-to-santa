@@ -36,7 +36,11 @@ test('outside words cannot pose as the app', () => {
 })
 test('Santa knows where he is', () => {
   assert.match(now('America/Chicago', new Date('2026-12-25T15:00:00Z')), /Friday, December 25, morning.*home at the North Pole/); assert.match(now('America/Los_Angeles', new Date('2026-12-25T05:00:00Z')), /December 24, bedtime.*Christmas Eve/)
-  assert.match(now('nonsense', new Date('2026-12-01T12:00:00Z')), /24 sleeps/); assert.match(now('UTC', new Date('2026-07-01T12:00:00Z')), /not Christmas season/)
+  assert.match(now('nonsense', new Date('2026-12-01T12:00:00Z')), /24 sleeps/); assert.match(now('UTC', new Date('2026-07-01T12:00:00Z')), /long way off/)
+  // the days after are still Christmas to a small child, and nothing was delivered "last night"
+  assert.match(now('America/Chicago', new Date('2026-12-26T18:00:00Z')), /December 26.*yesterday.*still Christmas time.*new toys/)
+  assert.match(now('America/Chicago', new Date('2026-12-26T03:00:00Z')), /December 25.*It is Christmas Day/)
+  assert.match(now('UTC', new Date('2027-01-01T12:00:00Z')), /7 days ago.*still Christmas time/); assert.match(now('UTC', new Date('2027-01-06T12:00:00Z')), /12 days ago/); assert.match(now('UTC', new Date('2027-01-07T12:00:00Z')), /long way off/)
   assert.match(opening({ name: 'Lily', brought: ['a train'] }, 'UTC'), /first name: Lily[\s\S]*already delivered: "a train"/); assert.match(opening({}, 'UTC'), /not known yet[\s\S]*Do not invent/)
 })
 test('the guard stops what must never be said, and lets Christmas through', () => {
@@ -81,12 +85,12 @@ test('he never chants a movement as if reading a stage direction', () => {
   for (const t of ['Jingle, jingle! Hear my bells?', 'Choo choo! What a train!', 'Hello, hello! Merry Christmas!', 'Wave, everybody!']) assert.equal(say(t), t)
 })
 test('the safety net lets him greet the whole family', () => {
-  for (const s of ['Cameron! Hello, hello! Nice to meet you, Cameron!', 'Hello, Grandma! Merry Christmas to you too!', 'Shy is just fine! Pip is shy too. Watch Pip!', 'Bumpy! Rudolph sneezed all the way over the ocean!', 'The elves brush their teeth until they sparkle!', "You're welcome! Merry Christmas to the whole family!", 'Mommy, can you help Cameron wave to the reindeer?']) assert.equal(check(s), null, s)
+  for (const s of ['Charlie! Hello, hello! Nice to meet you, Charlie!', 'Hello, Grandma! Merry Christmas to you too!', 'Shy is just fine! Pip is shy too. Watch Pip!', 'Bumpy! Rudolph sneezed all the way over the ocean!', 'The elves brush their teeth until they sparkle!', "You're welcome! Merry Christmas to the whole family!", 'Mommy, can you help Charlie wave to the reindeer?']) assert.equal(check(s), null, s)
 })
 test('when a grown-up has left the room he is always told to send for them', () => {
   const told = (s: string) => turn({ kind: 'said', text: s }).includes('A grown-up may have left the room')
   for (const s of ['mommy went upstairs', 'Mommy gone.', 'daddy goed potty', 'Daddy went to the kitchen', "mama's in the shower", "I'm all alone", "I'm by myself", 'everybody left', "where's mommy", 'grandma is outside', 'nobody here', 'Daddy’s upstairs', 'she just went out']) assert.ok(told(s), s)
-  for (const s of ['I did it by myself!', 'mommy made pancakes', 'daddy got me a truck', 'the reindeer went up', 'hey santa, meet Cameron', 'grandma is visiting', 'they go vroom', 'where is Rudolph', "he's a little shy", 'mommy is here', 'thank you santa, he loves the train', 'my train went away under the couch', 'can mommy say hi']) assert.ok(!told(s), s)
+  for (const s of ['I did it by myself!', 'mommy made pancakes', 'daddy got me a truck', 'the reindeer went up', 'hey santa, meet Charlie', 'grandma is visiting', 'they go vroom', 'where is Rudolph', "he's a little shy", 'mommy is here', 'thank you santa, he loves the train', 'my train went away under the couch', 'can mommy say hi']) assert.ok(!told(s), s)
   assert.ok(!/Do not|grown-up may/.test(safeLine(turn({ kind: 'said', text: 'mommy went upstairs' })).text))
 })
 test('when Santa calls Rudolph in, Rudolph comes, once, and never when he is only in a story', () => {
