@@ -52,6 +52,8 @@ const nib = (P: THREE.Vector3, Q: THREE.Quaternion, c: Performance) => {
 /** Trying very hard not to laugh. */
 const FROZEN: Shape = { eyeWide: 0.7, browInnerUp: 0.6, browOuterUp: 0.95, cheekPuff: 0.7, mouthPress: 0.45, mouthPucker: 0.35, mouthSmile: 0.3, cheekSquint: 0.15 }
 const TURN = Math.PI * 2
+/** How lovely each scene is in a photo; everything else is so-so. */
+const PHOTO: Record<string, number> = { wave: 1, snow: 1, thumbs_up: 0.9, reach: 0.9, big_laugh: 0.9, laugh: 0.85, teddy: 0.85, bells: 0.8, carol: 0.8, dance: 0.8, clap: 0.75, cocoa: 0.7, candy_cane: 0.7, freeze_dance: 0.7, book: 0.6, peekaboo: 0.05, cookie: 0.1, yawn: 0.05, think: 0.2, nose: 0.3 }
 
 const CLIPS: Record<string, Clip> = {
   wave: { dur: 2.5, keys: [{ t: 0, R: 'wave', face: MOODS.excited, head: [0, 0, 0.1] }, { t: 2.0, R: 'desk' }], live: (t, c) => { if (t > 0.25 && t < 2.1) c.wiggle('Right', 0.42 * sin((t - 0.25) * 10.5)) } },
@@ -261,6 +263,13 @@ export class Performance {
   // ---- public
   get current() { return this.clip?.name ?? null }
   /** something from the desk is in his hands */
+  /** How good a photo of him would be right now, 0 to 1: nothing with his eyes shut or turned away, best when he waves or something lovely is going on. */
+  get photogenic() {
+    if (this.blinkT >= 0 || Math.hypot(this.eye[0].x, this.eye[1].x) > 0.2) return 0
+    const c = this.clip, k = c ? (c.t > 0.7 && c.t < c.c.dur - 0.7 ? PHOTO[c.name] ?? 0.4 : 0.3) : 0.5; return this.frozen ? 0.8 : Math.max(k, this.elves.rudolph.here ? 0.9 : 0) * (this.mode === 'speaking' && !c ? 0.7 : 1)
+  }
+  /** Where his face is on the screen, across and down, 0 to 1. */
+  get onScreen(): [number, number] { const v = new THREE.Vector3().setFromMatrixPosition(this.santa.headM).project(this.santa.stage.camera); return [(v.x + 1) / 2, (1 - v.y) / 2] }
   get holding() { return !!this.clip?.c.props }
   get clipTime() { return this.clip?.t ?? 0 }
   play(name: string) {

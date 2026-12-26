@@ -6,16 +6,28 @@ Children can touch the screen, too. Every tap makes gold dust and a small bell, 
 
 Anybody close to the phone can interrupt him by talking to him. His own voice from the speaker does not count, and neither does the chatter of a party: he measures how loud the room is while the phone rings, listens for voices that stand out from it, and keeps quiet when words were plainly not for him.
 
+## Games and the keepsake card
+
+- **The noisy box.** A real cow, pig, horse, sheep, duck, dog, cat or owl calls from under his desk, and the child guesses who it is.
+- **Freeze dance.** Santa and two elves dance to a real polka. When the music stops, everybody freezes and frost creeps over the screen.
+- **Santa says.** Clap, stomp, touch your nose, fly like a reindeer. Nobody is ever out.
+
+Ask Santa to play, or start a game from the three dots. When the call ends there is a **Christmas card** with the family and Santa side by side, to save or share. Its pictures are taken during the call, stay on the device, and are gone when the next call starts or the page is closed. **Take a picture now** under the three dots adds one of your own.
+
+In the days after Christmas, Santa knows that it is over: he is home by the fire and asks about the new toys.
+
 ## How a call works
 
-1. A grown-up opens the site, types the North Pole secret code, and taps **Ring now**. The browser's camera and microphone questions appear now, not in front of the child.
+1. A grown-up opens the site, types the North Pole secret code (or taps a family link), and taps **Ring now**. The browser's camera and microphone questions appear now, not in front of the child.
 2. The device rings. The child taps the big green button.
 3. Santa laughs and says hello. If nobody told him the child's name, he asks who is calling and remembers it on that device.
 4. Small hands tap everything, so hanging up and the grown-up menu both need a long press.
 
 **Set up for your child** is optional: a first name, how to say it, what Santa brought, the wish list (typed or from a photo), and anything else worth knowing. It stays in that browser and is sent only when a call starts. Wishes are remembered but never promised.
 
-Hold the **three dots** during a call to whisper to Santa, start a scene, switch between phone, iPad, computer and full screen, turn on captions, or have him say goodbye.
+**Send the family link** on the start screen copies a link that opens straight to **Ring now**, with no code to type. Anyone who has the link can call, so send it only to people you would give the code to. The code sits after the `#`, which browsers do not send to servers.
+
+Hold the **three dots** during a call to whisper to Santa, start a game or a scene, switch between phone, iPad, computer and full screen, turn on captions, or have him say goodbye.
 
 ## Put it online with Vercel
 
@@ -49,7 +61,7 @@ gcloud run deploy santa --source . --allow-unauthenticated --set-secrets ANTHROP
 
 There is no database. These limits work together:
 
-- **The North Pole secret code.** Nothing that costs money runs without it. It is asked for on every visit; a signed cookie lasts until the browser closes, three hours at most. Wrong guesses are slowed down. Changing `FAMILY_CODE` signs everyone out.
+- **The North Pole secret code.** Nothing that costs money runs without it. It is asked for on every visit; a signed cookie lasts until the browser closes, three hours at most. Wrong guesses are slowed down; right ones never count against you. Changing `FAMILY_CODE` signs everyone out and turns off every family link.
 - **A dollar limit on every call,** `CALL_BUDGET_CENTS` (150 = $1.50), enforced by Anthropic on Claude usage. Santa says goodbye when it is reached.
 - **A daily limit,** `CALLS_PER_DAY` (25), counted from Anthropic's own list of sessions, and a separate one for reading wish lists from photos, `PHOTOS_PER_DAY` (20).
 - **A time limit,** `CALL_MINUTES` (20).
@@ -82,7 +94,8 @@ node --import tsx scripts/pretend.ts     # the whole app with stand-in words and
 | `server/` | The gate, the agent bridge, the voice, the safety check |
 | `src/call/` | Listening, speaking and turn-taking |
 | `src/santa/` | The 3D Santa: skin, hair, cloth, hands, props, elves, lip sync |
-| `tools/assets/` | The Python scripts that build his model, and the song the elves sing |
+| `tools/assets/` | The Python scripts that build his model, the animals, the dance music and the frost |
+| `tools/door.py`, `tools/card.py` | The front door and the Christmas card, rendered with Blender |
 
 ## Credits
 
