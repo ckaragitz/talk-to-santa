@@ -8,8 +8,8 @@ Anybody close to the phone can interrupt him by talking to him. His own voice fr
 
 ## Games and the keepsake card
 
-- **The noisy box.** A real cow, pig, horse, sheep, duck, dog, cat or owl calls from under his desk, and the child guesses who it is.
-- **Freeze dance.** Santa and two elves dance to a real polka. When the music stops, everybody freezes and frost creeps over the screen.
+- **The noisy box.** A cow, pig, horse, sheep, duck, dog, cat or owl calls from under his desk, and the child guesses who it is.
+- **Freeze dance.** Santa and two elves dance to a polka. When the music stops, everybody freezes and frost creeps over the screen.
 - **Santa says.** Clap, stomp, touch your nose, fly like a reindeer. Nobody is ever out.
 
 Ask Santa to play, or start a game from the three dots. When the call ends there is a **Christmas card** with the family and Santa side by side, to save or share. Its pictures are taken during the call, stay on the device, and are gone when the next call starts or the page is closed. **Take a picture now** under the three dots adds one of your own.
