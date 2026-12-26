@@ -30,6 +30,8 @@ const clean = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\
 const same = (a: string, b: string) => clean(a).join(' ') === clean(b).join(' ')
 /** What the elves sing, so that it is not taken for somebody talking to him. */
 const SONG = 'jingle bells jingle bells jingle all the way oh what fun it is to ride in a one horse open sleigh hey', NOW = /\b(santa|stop|no more|enough|quiet|shh+|too loud|all done|help)\b/i
+/** Nothing but a hello, which his own hello answers. */
+const HI = /^[^\p{L}]*(?:(?:hi+|hiya|hello+|hey+|santa|claus|merry|happy|christmas|ho|to|you|there|good|morning|afternoon|evening)\b[^\p{L}]*)+$/iu
 interface Turn {
   abort: AbortController; u: Utterance; heard?: Heard; body: Record<string, unknown>; done: boolean; at: number; /** when the server last said anything */ fresh: number
   /** started on a guess that she has finished talking; silent until that is certain */ spec: boolean; hm: Utterance | null; /** how often her words were added to this same thought, and since when */ folds: number; first: number; /** the camera still that went along */ see?: string
@@ -123,10 +125,12 @@ export class Talk {
   /** Stop him. If the server is still working on his answer, `tell` it now, unless new words follow at once and carry the news themselves. */
   private cut(t: Turn, tell = true) { if (t.see && !t.u.started) this.unseen = t.see; t.abort.abort(); t.u.stop(); this.aside?.stop(); this.aside = null; if (this.turn === t) this.turn = null; this.carol = null; this.pending = ''; this.actor.hush(); this.cutAt = performance.now(); if (tell && this.unsettled && this.ticket) void call('hush', { token: this.ticket.token }).catch(() => {}) }
 
-  /** His own voice coming back through the microphone is not the child talking. Once he has stopped, a voice in the room means it is really her. */
+  /** His own voice coming back through the microphone is not the child talking. Once he has stopped, a voice in the room means it is really her; while he talks, a voice louder than his echo does. */
   private echo(t: string) {
     const w = clean(t); if (!w.length) return true
     if (!this.fromHim) return false
+    if (!this.snd.singing && performance.now() - this.ears.over < 2500) return !without(clean(this.recent), t).rest
+    if (w.length < 3 && (this.speaking || this.aside)) return true
     const e = repeats(clean(this.recent), w.slice(-14)); if (e && w.length >= 3 && !this.snd.singing) this.leaky = true; return e
   }
   /** He is making the sound himself, or was a moment ago and nobody has spoken since. */
@@ -141,12 +145,14 @@ export class Talk {
   /** Half a sentence ("I got a…"), kept until the rest arrives or she has clearly stopped. */
   private half = ''; private halfAt = 0; private halfSince = 0
   private whole(t: string) { return this.half && performance.now() - this.halfAt < 5000 ? `${this.half.replace(/[\s.,…–—-]+$/, '')} ${t}` : t }
+  /** She says hello while he is still saying his: the rest of it is his answer. */
+  private greeted(t: string) { const u = this.turn; return !!u?.body.hello && (!u.u.started || u.u.more) && HI.test(t) }
   private get deaf() { return !this.live || this.over || this.closing }
   private partial(t: string) {
     if (this.deaf || this.snd.singing || this.echo(t) || !(t = this.hers(t))) return
     const now = performance.now(); this.heardAt = now; this.quiets = 0; this.latest = t; if (!this.turn) this.talking ||= now
     // she may talk over him, but a room full of voices must not stop him again and again
-    if (this.speaking && clean(t).length >= 3 && this.ears.voiced > 0.6 && !this.bye && now - this.barged > 15_000) { this.barged = now; this.cut(this.turn!); this.actor.mode = 'listening' }
+    if (this.speaking && !this.greeted(t) && clean(t).length >= 3 && this.ears.voiced > 0.6 && !this.bye && now - this.barged > 15_000) { this.barged = now; this.cut(this.turn!); this.actor.mode = 'listening' }
   }
   private eager(t: string) { if (this.deaf || this.snd.singing || this.turn || this.echo(t) || !(t = this.hers(t))) return; t = this.whole(t); this.begin({ heard: { kind: 'said', text: t } }, { kind: 'said', text: t }, true) }
   private resumed() { const t = this.turn; if (!t?.spec || !t.heard || t.u.started) return; if (this.wanted && performance.now() - this.wanted > 2500) { this.commit(t); return } this.cut(t); this.actor.mode = 'listening' }
@@ -154,12 +160,15 @@ export class Talk {
     if (this.deaf || this.echo(t) || !(t = this.hers(t))) return
     // the song goes on through small talk, which gets its answer afterwards. Whoever needs him gets him now
     if (this.snd.singing && !this.turn && !NOW.test(t) && !tender(t)) { this.pending = `${this.pending} ${t}`.trim().slice(-300); return }
+    if (this.greeted(t)) return
     const now = performance.now(), cur = this.turn, owed = this.owed; this.heardAt = now; this.owed = ''; t = this.whole(t)
     // little ones stop in the middle of a sentence: give her a moment to find the rest
     if (!owed && dangling(t) && (!cur || (cur.spec && !cur.u.started)) && (!this.half || now - this.halfSince < 4000)) { if (cur) this.cut(cur); if (!this.half) this.halfSince = now; this.half = t; this.halfAt = now; this.actor.mode = 'listening'; return }
     this.half = ''
     if (cur?.spec && cur.heard) { if (same(cur.heard.text!, t)) { cur.spec = false; this.quiets = 0; this.on.words('child', t); this.free(cur); return } this.send({ kind: 'said', text: t }, cur.folds, cur.first); return }
     if (owed && (same(owed, t) || repeats(clean(owed), clean(t)))) return // he is already answering this
+    // he has said his hello long enough: a whole sentence from somebody else matters more
+    if (this.speaking && cur?.body.hello && clean(t).length >= 3 && now - this.ears.over < 2500) { this.send({ kind: 'said', text: t }); return }
     if (this.speaking) { this.pending = `${this.pending} ${t}`.trim().slice(-300); return }
     if (cur?.heard?.kind === 'said') {
       // still thinking: fold the new words into the same thought, but not forever, or a slow talker would never get an answer
@@ -176,7 +185,7 @@ export class Talk {
   update(visible: boolean) {
     const now = performance.now(), a = this.actor; a.childVoice = this.speaking ? 0 : this.ears.level; a.voice = this.speaking || this.aside ? this.snd.level : 0
     if (this.aside) { this.aside.update(); if (this.aside.finished) { this.aside = null; this.stoppedAt = now; this.wiped = false; this.free(this.turn); if (!this.turn?.u.started) { a.hush(); a.mode = this.turn ? 'thinking' : 'listening' } } }
-    this.ears.deaf = this.leaky && !this.snd.singing && (this.speaking || !!this.aside || now - this.stoppedAt < 300)
+    this.ears.his = this.snd.loud; this.ears.guard = this.leaky && !this.snd.singing && (this.speaking || !!this.aside || now - this.stoppedAt < 300)
     if (!this.wiped && now - this.stoppedAt > 250) { this.wiped = true; this.ears.voiced = 0 } // the last of his own voice
     const t = this.turn; if (!this.live) return
     if (t) {

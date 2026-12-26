@@ -10,7 +10,8 @@ const HOST = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime'
 /** Listens to the child: a live level meter, and words as they are spoken. */
 export class Ears {
   level = 0; /** seconds of voice heard since last cleared, and time since voice was last heard */ voiced = 0; silent = 99
-  muted = false; /** do not listen just now: it would only be Santa's own voice coming out of the speaker */ deaf = false; private floor = 0.006; private ws: WebSocket | null = null; private back: Int16Array[] = []; private shut = false; private tries = 0; private node: AudioWorkletNode | null = null; private src: MediaStreamAudioSourceNode | null = null; private rec: any = null; private barred = false
+  muted = false; /** his own voice gets into the microphone: while he talks, pass on only what is louder than that */ guard = false; /** how loud he is right now, on his way out of the speaker */ his = 0; /** when somebody was last heard above him */ over = -1e9
+  private floor = 0.006; private env = 0; private lately: number[] = []; private run = 0; private leak = 0; private learnt = 0; private above = 0; private hang = 0; private line: { p: Int16Array; keep: boolean }[] = []; private ws: WebSocket | null = null; private back: Int16Array[] = []; private shut = false; private tries = 0; private node: AudioWorkletNode | null = null; private src: MediaStreamAudioSourceNode | null = null; private rec: any = null; private barred = false
   constructor(private ctx: AudioContext, private on: Hearing, private url = (window as any).__EARS_URL__ ?? HOST) {}
 
   async open(stream: MediaStream, token: string | null, callToken: string, terms: string[]) {
@@ -19,13 +20,26 @@ export class Ears {
   }
   /** The microphone was taken away (a phone call, a headset) and is back: carry on with the new one. */
   swap(stream: MediaStream) { if (this.shut || !this.node) return; this.src?.disconnect(); this.src = this.ctx.createMediaStreamSource(stream); this.src.connect(this.node) }
-  private heard(p: Int16Array, rms: number) {
-    if (this.muted || this.deaf) { this.level = 0; p.fill(0); this.silent += 0.05 }
-    else { this.floor += (rms - this.floor) * (rms < this.floor ? 0.08 : 0.0025); const l = Math.max(0, Math.min(1, (rms - this.floor * 2.2) * 9)); this.level = Math.max(l, this.level * 0.8); if (l > 0.06) { this.voiced += 0.05; this.silent = 0 } else this.silent += 0.05 }
-    if (this.ws?.readyState === 1) { if (this.back.length) { for (const b of this.back) this.send(b); this.back = [] } this.send(p) } else { this.back.push(p); if (this.back.length > 80) this.back.shift() }
+  /** How much of his voice comes back is measured all the time, so a person talking over him stands out by being louder than that. */
+  private louder(rms: number) {
+    this.lately.push(this.his); if (this.lately.length > 9) this.lately.shift(); const env = (this.env = Math.max(...this.lately)) // his echo comes late, by up to 0.4 s with some speakers
+    if (env < 0.01) { this.above = Math.max(0, this.above - 0.02); this.run = 0; return null } // he is quiet
+    const back = rms / env, first = this.learnt < 12, by = rms - this.leak * env * 1.3 - this.floor * 1.2 - 0.002; this.run = !first && by > 0 ? this.run + 1 : 0
+    const hers = this.run > 1; if (env > 0.03) { this.learnt++; this.leak += this.run ? this.leak * 0.012 + 0.0003 : (back - this.leak) * (back > this.leak ? (first ? 0.4 : 0.25) : this.his > env * 0.5 ? 0.012 : 0) }
+    this.above = Math.max(0, Math.min(1, this.above + (hers ? 0.05 : -0.02))); if (this.above > 0.2) this.over = performance.now(); return hers
   }
-  /** He is answering these words now: whatever comes next is a new thought. */
-  flush() { if (this.ws?.readyState === 1) this.send(new Int16Array(800), true) }
+  private heard(p: Int16Array, rms: number) {
+    if (this.muted) { this.level = 0; p.fill(0); this.silent += 0.05; this.pass(p); return }
+    const hers = this.louder(rms); if (hers === null) this.floor += (rms - this.floor) * (rms < this.floor ? 0.08 : 0.0025)
+    const l = hers === false ? 0 : Math.max(0, Math.min(1, (rms - (hers ? this.leak * this.env : this.floor * 2.2)) * 9)); this.level = Math.max(l, this.level * 0.8); if (l > 0.06) { this.voiced += 0.05; this.silent = 0 } else this.silent += 0.05
+    if (!this.guard) { this.drain(0); this.pass(p); return }
+    // a quarter of a second behind, so that the beginning of her first word is not lost
+    if (hers ?? l > 0.06) { this.hang = 14; for (const x of this.line) x.keep = true } this.line.push({ p, keep: this.hang-- > 0 }); this.drain(5)
+  }
+  private drain(n: number) { while (this.line.length > n) { const x = this.line.shift()!; if (!x.keep) x.p.fill(0); this.pass(x.p) } }
+  private pass(p: Int16Array) { if (this.ws?.readyState === 1) { if (this.back.length) { for (const b of this.back) this.send(b); this.back = [] } this.send(p) } else { this.back.push(p); if (this.back.length > 80) this.back.shift() } }
+  /** He is answering these words now: whatever comes next is a new thought. With less than 0.3 s of sound in it, the service would hang up instead. */
+  flush() { if (this.ws?.readyState === 1) this.send(new Int16Array(5600), true) }
   private send(p: Int16Array, commit = false) { const b = new Uint8Array(p.buffer); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); this.ws!.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: btoa(s), commit, sample_rate: 16000 })) }
 
   private async connect(token: string | null, callToken: string, terms: string[]) {

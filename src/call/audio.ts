@@ -18,7 +18,8 @@ export class Sound {
   }
   /** What is reaching the ears right now. */
   get now() { return this.ctx.currentTime - Math.min(0.25, this.ctx.outputLatency || this.ctx.baseLatency || 0) }
-  get level() { this.meter.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; return Math.min(1, Math.sqrt(s / this.buf.length) * 6) }
+  get loud() { this.meter.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; return Math.sqrt(s / this.buf.length) }
+  get level() { return Math.min(1, this.loud * 6) }
   resume() { return this.ctx.state === 'running' ? Promise.resolve() : this.ctx.resume() }
   piece(f: Float32Array, at: number, to: AudioNode = this.bus) { const b = this.ctx.createBuffer(1, f.length, RATE); b.copyToChannel(f as Float32Array<ArrayBuffer>, 0); const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(to); s.start(at); return s }
   channel() { const g = this.ctx.createGain(); g.connect(this.bus); return g }
@@ -94,6 +95,8 @@ export class Utterance {
   release() { if (this.held) { this.held = false; this.pump() } }
   /** His first words are written, so their sound is a moment away. */
   get coming() { return this.segs.some((s) => !!s?.text) }
+  /** He has another sentence to say after this one. */
+  get more() { return this.play < this.segs.length - 1 }
   get hasSound() { return this.segs.some((s) => s?.wait.length || s?.parts.length) }
 
   /** Put whatever has arrived onto the timeline, in order, without gaps. */

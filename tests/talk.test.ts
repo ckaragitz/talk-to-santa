@@ -23,7 +23,7 @@ globalThis.fetch = (async (url: string, init: any) => {
 const take = (id: string, text: string, secs: number) => ({ id, text, audio: sound(secs) })
 function call(o: { takes?: boolean } = {}) {
   const ctx = { get currentTime() { return clock / 1000 } }
-  const snd: any = { ctx, get now() { return clock / 1000 }, level: 0, foley() {}, till: 0, songs: 0, get singing() { return clock < snd.till }, learn: async () => null, carol: async (ok: () => boolean) => { if (!ok()) return false; snd.songs++; snd.till = clock + 9500; return true }, stopCarol() { snd.till = 0 }, channel: () => { const who = ++channels, g = { who, off: false, gain: { setValueAtTime() {}, linearRampToValueAtTime() { g.off = true; for (const p of playing) if (p.who === who) p.to = Math.min(p.to, clock / 1000) } }, disconnect() {} }; return g }, piece: (f: Float32Array, at: number, to: any) => { playing.push({ from: at, to: at + f.length / RATE, who: to.who }); return { stop() {}, onended: null } } }
+  const snd: any = { ctx, get now() { return clock / 1000 }, level: 0, loud: 0, foley() {}, till: 0, songs: 0, get singing() { return clock < snd.till }, learn: async () => null, carol: async (ok: () => boolean) => { if (!ok()) return false; snd.songs++; snd.till = clock + 9500; return true }, stopCarol() { snd.till = 0 }, channel: () => { const who = ++channels, g = { who, off: false, gain: { setValueAtTime() {}, linearRampToValueAtTime() { g.off = true; for (const p of playing) if (p.who === who) p.to = Math.min(p.to, clock / 1000) } }, disconnect() {} }; return g }, piece: (f: Float32Array, at: number, to: any) => { playing.push({ from: at, to: at + f.length / RATE, who: to.who }); return { stop() {}, onended: null } } }
   const actor: any = { mode: '', mood: '', stop() {}, play() {}, speak() {}, hush() {}, chuckle() {}, elves: { summon() {} } }
   const t: any = new Talk(actor, snd, { see: () => stills.shift(), words() {}, name() {}, ended: (w) => ended.push(w), hearing: (ok) => heardOk.push(ok), timing() {} })
   if (o.takes !== false) t.load([take('ho1', 'Ho ho ho!', 1), take('hm1', 'Hmmm!', 0.8), take('snow', 'Oh my jingle bells! The snow is so loud!', 1.5), take('bye', 'Merry Christmas! Bye bye!', 1.5)])
@@ -78,8 +78,8 @@ test('his own words coming back through the microphone are never taken for hers'
   const his = 'ho ho ho hello holly merry christmas from the north pole let me see did you find a red train'.split(' ')
   assert.deepEqual(without(his, 'Let me see. Did you find a red train? Yes I did!'), { rest: 'Yes I did!', own: 10 - 1 }); assert.equal(without(his, 'Ho ho ho! Hi Santa, what are the reindeer doing?').rest, 'Hi Santa, what are the reindeer doing?'); assert.equal(without(his, 'I got a red truck').rest, 'I got a red truck')
   const t = await started(); plan = () => ({ after: 900, lines: line('Did you find a red train under the tree?', 3) }); t.final('hi santa'); await run(t, 2); t.ears.voiced = 1
-  t.partial('did you find a red'); assert.equal(t.speaking, true, 'he does not interrupt himself'); await run(t, 0.1); assert.equal(t.ears.deaf, true, 'from now on he does not listen while he talks')
-  await run(t, 4); assert.equal(t.ears.deaf, false, 'and listens again when he is done'); t.ears.voiced = 0; t.eager('did you find a red train under the tree'); t.final('Did you find a red train under the tree?'); await run(t, 2); assert.deepEqual(said(), ['hi santa'])
+  t.partial('did you find a red'); assert.equal(t.speaking, true, 'he does not interrupt himself'); await run(t, 0.1); assert.equal(t.ears.guard, true, 'from now on only a voice louder than his echo gets through while he talks')
+  await run(t, 4); assert.equal(t.ears.guard, false, 'and listens again when he is done'); t.ears.voiced = 0; t.eager('did you find a red train under the tree'); t.final('Did you find a red train under the tree?'); await run(t, 2); assert.deepEqual(said(), ['hi santa'])
   t.ears.voiced = 0.9; t.final('Did you find a red train under the tree? Yes! And a teddy!'); await run(t, 1); assert.deepEqual(said(), ['hi santa', 'Yes! And a teddy!']); t.hangUp()
 })
 test('a room that never goes quiet still gets answers', async () => {
@@ -114,4 +114,24 @@ test('small talk during the song is answered after it, but whoever calls for San
 })
 test('no song when he was interrupted before it, or after hanging up', async () => {
   const t = await started(); plan = elves; t.final('sing a song'); await run(t, 0.8); plan = () => ({ lines: line('Okay!') }); t.send({ kind: 'note', text: 'bedtime' }); await run(t, 6); assert.equal(t.snd.songs, 0); plan = elves; t.final('sing a song'); await run(t, 1); t.hangUp(); await run(t, 3); assert.equal(t.snd.songs, 0)
+})
+/** Sound at the microphone, 50 ms at a time: his echo, and a person on top of it. */
+const mic = (t: any, secs: number, his: number, person = 0, echo = 0.3) => { let out = ''; const send = t.ears.pass; t.ears.pass = (p: Int16Array) => { out += p[0] ? 'x' : '.' }; for (let i = 0; i < secs * 20; i++) { t.ears.his = his; t.ears.heard(new Int16Array(800).fill(9), Math.hypot(his * echo * (0.5 + 0.5 * Math.abs(Math.sin(i))), person, 0.002)); clock += 50 } t.ears.pass = send; return out }
+test('the first thing anybody says is answered, even while he is still saying hello', async () => {
+  for (const [words, over] of [['Hi Santa, it is Holly', true], ['Merry Christmas, Santa! We are all here!', true], ['Santa, what are the reindeer doing?', true], ['Hi Santa, it is Holly', false]] as const) {
+    asked = []; playing = []; plan = (b) => ({ lines: b.hello ? [...line('Merry Christmas, everybody!', 2).slice(0, 3), { t: 'seg', i: 1, text: 'Who is calling Santa today?', cues: [] }, { t: 'pcm', i: 1, a: sound(2) }, { t: 'end', i: 1 }, { t: 'done', ms: {} }] : line('Hello, Holly!') })
+    const t = call(); await run(t, 1); await t.answer(null, []); await run(t, 1.6); assert.equal(t.speaking, true); t.leaky = true; if (over) { mic(t, 1, 0.1); mic(t, 1, 0.1, 0.09) } t.ears.voiced = 1; t.partial(words); t.final(words); await run(t, 6)
+    assert.deepEqual(said(), [words]); t.hangUp()
+  }
+})
+test('a plain "hi Santa" over his hello lets him finish, and the next words are answered', async () => {
+  plan = (b) => ({ lines: b.hello ? [...line('Merry Christmas, everybody!', 2).slice(0, 3), { t: 'seg', i: 1, text: 'Who is calling Santa today?', cues: [] }, { t: 'pcm', i: 1, a: sound(2) }, { t: 'end', i: 1 }, { t: 'done', ms: {} }] : line('Hello, Holly!') })
+  const t = call(); await run(t, 1); await t.answer(null, []); await run(t, 1.6); t.ears.voiced = 1; t.ears.over = clock; t.partial('Hi, Santa. Hello!'); t.final('Hi, Santa. Hello!'); await run(t, 6); assert.deepEqual(said(), []); assert.equal(t.listening, true); t.ears.voiced = 0.5; t.final('Holly.'); await run(t, 1); assert.deepEqual(said(), ['Holly.']); t.hangUp()
+})
+test('while he talks, only a voice louder than his own echo is passed on, from its first sound', async () => {
+  const t = await started(); mic(t, 2, 0.1); t.ears.guard = true; assert.doesNotMatch(mic(t, 4, 0.1), /x/, 'his own voice alone'); assert.ok(clock - t.ears.over > 3000)
+  const both = mic(t, 1, 0.1, 0.12); assert.match(both, /x{12}$/); assert.ok(clock - t.ears.over < 200); t.ears.guard = false; assert.match(mic(t, 0.5, 0, 0.05), /^x+$/, 'and nothing is lost when he stops'); t.hangUp()
+})
+test('his own muffled words, too short to recognise, do not count as somebody talking', async () => {
+  const t = await started(); plan = () => ({ lines: line('Once upon a time there was a reindeer.', 4) }); t.final('tell a story'); await run(t, 1.5); assert.equal(t.speaking, true); t.final('Oh.'); await run(t, 6); assert.deepEqual(said(), ['tell a story']); t.hangUp()
 })
