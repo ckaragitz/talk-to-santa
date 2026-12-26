@@ -30,6 +30,8 @@ const clean = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\
 const same = (a: string, b: string) => clean(a).join(' ') === clean(b).join(' ')
 /** What the elves sing, so that it is not taken for somebody talking to him. */
 const SONG = 'jingle bells jingle bells jingle all the way oh what fun it is to ride in a one horse open sleigh hey', NOW = /\b(santa|stop|no more|enough|quiet|shh+|too loud|all done|help)\b/i
+/** Words that are surely for him, however far away. */
+const HIS = /\b(santa|claus|rudolph|reindeers?|el(?:f|ves)|north pole|ho ho)\b/i
 /** Nothing but a hello, which his own hello answers. */
 const HI = /^[^\p{L}]*(?:(?:hi+|hiya|hello+|hey+|santa|claus|merry|happy|christmas|ho|to|you|there|good|morning|afternoon|evening)\b[^\p{L}]*)+$/iu
 interface Turn {
@@ -43,7 +45,7 @@ export class Talk {
   /** a still that was taken for an answer he never gave: it goes with the next one */ private unseen: string | undefined
   private recent = ''; private stoppedAt = 0; private heardAt = 0; private cutAt = 0; private since = 0; private quiets = 0; private babbled = 0; private pending = ''; /** her words that he is already answering, before their final spelling arrived */ private owed = ''
   private bye = false; private closing = false; private last = 0; private fails = 0; private hellos = 0; private unsettled = false; private aside: Utterance | null = null
-  /** the speaker can be heard in the microphone, so he does not listen while he talks */ private leaky = false; private wiped = true; /** since when somebody has been waiting for an answer, and talking without a pause */ private wanted = 0; private talking = 0; private latest = ''; private filled = -1e9; private barged = -1e9
+  /** the speaker can be heard in the microphone, so he does not listen while he talks */ private leaky = false; private wiped = true; /** since when somebody has been waiting for an answer, and talking without a pause */ private wanted = 0; private talking = 0; private latest = ''; private barged = -1e9; private filled = -1e9;
   constructor(private actor: Actor, private snd: Sound, private on: Events) {
     this.ears = new Ears(snd.ctx, { partial: (t) => this.partial(t), eager: (t) => this.eager(t), resumed: () => this.resumed(), final: (t) => this.final(t), state: (ok) => on.hearing(ok) })
     actor.onSound = (s) => snd.foley(s)
@@ -56,6 +58,8 @@ export class Talk {
 
   /** Fetch his greeting while the phone is still ringing, so he speaks the moment she answers. */
   prepare(t: Ticket) { this.ticket = t; this.begin({ hello: t.hello }, undefined, true) }
+  /** Learn how loud the room is while the phone is still ringing. */
+  tune(stream: MediaStream | null) { if (stream?.getAudioTracks().length) void this.ears.tune(stream).catch(() => {}) }
   async answer(stream: MediaStream | null, names: string[]) {
     this.live = true; this.started = this.since = performance.now(); this.actor.stop(); this.actor.mood = 'excited'; this.actor.play('wave')
     const ho = this.pick('ho'); if (ho) this.interject(ho); else this.free(this.turn)
@@ -130,11 +134,11 @@ export class Talk {
     const w = clean(t); if (!w.length) return true
     if (!this.fromHim) return false
     if (!this.snd.singing && performance.now() - this.ears.over < 2500) return !without(clean(this.recent), t).rest
-    if (w.length < 3 && (this.speaking || this.aside)) return true
+    if (w.length < 3 && (this.speaking || this.aside || this.snd.jingling)) return !HIS.test(t) || !without(clean(this.recent), t).rest // too short to tell, unless it is about him and not from him
     const e = repeats(clean(this.recent), w.slice(-14)); if (e && w.length >= 3 && !this.snd.singing) this.leaky = true; return e
   }
   /** He is making the sound himself, or was a moment ago and nobody has spoken since. */
-  private get fromHim() { return this.speaking || !!this.aside || this.snd.singing || (performance.now() - this.stoppedAt < 3000 && this.ears.voiced < 0.2) }
+  private get fromHim() { return this.speaking || !!this.aside || this.snd.singing || this.snd.jingling || (performance.now() - this.stoppedAt < 3000 && this.ears.voiced < 0.2) }
   /** Her words alone: without his own, and only the latest when the room never stops talking. */
   private hers(t: string) {
     const { rest, own } = without(clean(this.recent), t); if (own && this.fromHim && !this.snd.singing) this.leaky = true
@@ -145,30 +149,33 @@ export class Talk {
   /** Half a sentence ("I got a…"), kept until the rest arrives or she has clearly stopped. */
   private half = ''; private halfAt = 0; private halfSince = 0
   private whole(t: string) { return this.half && performance.now() - this.halfAt < 5000 ? `${this.half.replace(/[\s.,…–—-]+$/, '')} ${t}` : t }
+  /** People talking to each other at a party: too far away, and nothing about him in it. */
+  private stray(t: string) { return !this.ears.near && !HIS.test(t) }
+  /** Somebody is talking straight to him while he talks: louder than his own echo and than the party, and more than a stray word. */
+  private direct(t: string) { const now = performance.now(); return !this.bye && !this.greeted(t) && now - this.ears.over < 2000 && now - this.barged > 3000 && (clean(t).length > 1 || NOW.test(t)) }
   /** She says hello while he is still saying his: the rest of it is his answer. */
   private greeted(t: string) { const u = this.turn; return !!u?.body.hello && (!u.u.started || u.u.more) && HI.test(t) }
   private get deaf() { return !this.live || this.over || this.closing }
   private partial(t: string) {
-    if (this.deaf || this.snd.singing || this.echo(t) || !(t = this.hers(t))) return
+    if (this.deaf || this.snd.singing || this.echo(t) || !(t = this.hers(t)) || this.stray(t)) return
     const now = performance.now(); this.heardAt = now; this.quiets = 0; this.latest = t; if (!this.turn) this.talking ||= now
-    // she may talk over him, but a room full of voices must not stop him again and again
-    if (this.speaking && !this.greeted(t) && clean(t).length >= 3 && this.ears.voiced > 0.6 && !this.bye && now - this.barged > 15_000) { this.barged = now; this.cut(this.turn!); this.actor.mode = 'listening' }
+    if (this.speaking && this.direct(t)) { this.barged = now; this.cut(this.turn!); this.actor.mode = 'listening' }
   }
-  private eager(t: string) { if (this.deaf || this.snd.singing || this.turn || this.echo(t) || !(t = this.hers(t))) return; t = this.whole(t); this.begin({ heard: { kind: 'said', text: t } }, { kind: 'said', text: t }, true) }
+  private eager(t: string) { if (this.deaf || this.snd.singing || this.turn || this.echo(t) || !(t = this.hers(t)) || this.stray(t)) return; t = this.whole(t); this.begin({ heard: { kind: 'said', text: t } }, { kind: 'said', text: t }, true) }
   private resumed() { const t = this.turn; if (!t?.spec || !t.heard || t.u.started) return; if (this.wanted && performance.now() - this.wanted > 2500) { this.commit(t); return } this.cut(t); this.actor.mode = 'listening' }
   private final(t: string) {
-    if (this.deaf || this.echo(t) || !(t = this.hers(t))) return
+    if (this.deaf || this.echo(t) || !(t = this.hers(t)) || (this.stray(t) && !(this.turn?.spec && this.turn.heard) && !this.owed)) return
     // the song goes on through small talk, which gets its answer afterwards. Whoever needs him gets him now
-    if (this.snd.singing && !this.turn && !NOW.test(t) && !tender(t)) { this.pending = `${this.pending} ${t}`.trim().slice(-300); return }
+    if (this.snd.singing && !this.turn && !(NOW.test(t) && this.ears.near) && !tender(t)) { this.pending = `${this.pending} ${t}`.trim().slice(-300); return }
     if (this.greeted(t)) return
     const now = performance.now(), cur = this.turn, owed = this.owed; this.heardAt = now; this.owed = ''; t = this.whole(t)
     // little ones stop in the middle of a sentence: give her a moment to find the rest
-    if (!owed && dangling(t) && (!cur || (cur.spec && !cur.u.started)) && (!this.half || now - this.halfSince < 4000)) { if (cur) this.cut(cur); if (!this.half) this.halfSince = now; this.half = t; this.halfAt = now; this.actor.mode = 'listening'; return }
-    this.half = ''
+    if (!owed && dangling(t) && (!cur || (cur.spec && cur.heard && !cur.u.started)) && (!this.half || now - this.halfSince < 4000)) { if (cur) this.cut(cur); if (!this.half) this.halfSince = now; this.half = t; this.halfAt = now; this.actor.mode = 'listening'; return }
+    this.half = ''; this.ears.spend()
     if (cur?.spec && cur.heard) { if (same(cur.heard.text!, t)) { cur.spec = false; this.quiets = 0; this.on.words('child', t); this.free(cur); return } this.send({ kind: 'said', text: t }, cur.folds, cur.first); return }
     if (owed && (same(owed, t) || repeats(clean(owed), clean(t)))) return // he is already answering this
-    // he has said his hello long enough: a whole sentence from somebody else matters more
-    if (this.speaking && cur?.body.hello && clean(t).length >= 3 && now - this.ears.over < 2500) { this.send({ kind: 'said', text: t }); return }
+    // somebody at the phone may interrupt him. Anything else waits until he has finished his sentence
+    if (this.speaking && this.direct(t)) { this.send({ kind: 'said', text: t }); return }
     if (this.speaking) { this.pending = `${this.pending} ${t}`.trim().slice(-300); return }
     if (cur?.heard?.kind === 'said') {
       // still thinking: fold the new words into the same thought, but not forever, or a slow talker would never get an answer

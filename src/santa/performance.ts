@@ -106,9 +106,9 @@ const CLIPS: Record<string, Clip> = {
     }, end: (c) => { c.props.setWrap(1); c.props.setTails(null) } },
 
   bells: { dur: 4.8, close: 0.2, props: ['bells'], keys: [
-    { t: 0, reach: [['Left', 'bells', 0.6]], head: [0.16, 0.24, 0], face: MOODS.happy, do: (c) => c.look(0.35, -0.45, 0.6) }, { t: 0.7, take: ['bells'], to: { bells: { p: [27, -36, 27], q: rot(0, 0, 0.9), w: 10 } } }, { t: 0.95, to: { bells: { p: [22, -17, 30], q: rot(0, -0.25), w: 8 } }, face: MOODS.excited, head: [0, 0.08, 0.08] }, { t: 1.5, do: (c) => c.onSound?.('bells') },
+    { t: 0, reach: [['Left', 'bells', 0.6]], head: [0.16, 0.24, 0], face: MOODS.happy, do: (c) => c.look(0.35, -0.45, 0.6) }, { t: 0.7, take: ['bells'], to: { bells: { p: [27, -36, 27], q: rot(0, 0, 0.9), w: 10 } } }, { t: 0.95, to: { bells: { p: [22, -17, 30], q: rot(0, -0.25), w: 8 } }, face: MOODS.excited, head: [0, 0.08, 0.08] }, { t: 1.4, do: (c) => c.onSound?.('shake') },
     { t: 3.6, to: { bells: { p: [27, -36, 27], q: rot(0, 0, 0.9), w: 8 } }, face: MOODS.happy, head: [0, 0, 0] }, { t: 3.95, to: { bells: { home: true, w: 9 } } }, { t: 4.4, drop: ['bells'], free: ['Left'] }],
-    live: (t, c) => { if (t > 1.4 && t < 3.6) { const k = sm(t, 1.4, 1.6) * (1 - sm(t, 3.3, 3.6)); c.sway('bells', 0, 0.42 * sin(t * 21) * k, [1.5 * sin(t * 21 + 1.2) * k, 1.4 * sin(t * 42) * k, 0]); c.nodZ = 0.05 * sin(t * 10.5) * k } } },
+    live: (t, c) => { if (t > 1.4 && t < 3.6) { const k = sm(t, 1.4, 1.6) * (1 - sm(t, 3.3, 3.6)); const w = (t - 1.57) * 17.6 + 1.57; c.sway('bells', 0, 0.42 * sin(w) * k, [1.5 * sin(w + 1.2) * k, 1.4 * sin(w * 2) * k, 0]); c.nodZ = 0.05 * sin(w / 2) * k } } },
 
   teddy: { dur: 6.6, close: 0.15, props: ['teddy'], keys: [
     { t: 0, reach: [['Left', 'teddy', 0.75]], head: [0.12, 0.34, 0], face: MOODS.happy, lean: 0.07, do: (c) => c.look(0.45, -0.3, 0.8) }, { t: 0.85, take: ['teddy'], to: { teddy: { p: [17, -33, 33], q: rot(0, -0.25), w: 6 } }, lean: 0, head: [0.05, 0.22, 0.12], face: MOODS.excited }, { t: 2.0, head: [0, 0.05, 0.12] }, { t: 4.7, to: { teddy: { home: true, w: 6 } }, head: [0.1, 0.28, 0], face: MOODS.happy, lean: 0.06 }, { t: 5.8, drop: ['teddy'], free: ['Left'], head: [0, 0, 0], lean: 0 }],
@@ -129,7 +129,7 @@ const CLIPS: Record<string, Clip> = {
 }
 export const GESTURES = Object.keys(CLIPS)
 export const MOOD_NAMES = Object.keys(MOODS) as Mood[]
-export type Sound = 'snuffle' | 'shimmer' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
+export type Sound = 'shake' | 'snuffle' | 'shimmer' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
 
 /** Critically damped spring: smooth, no overshoot, safe to retarget at any moment. */
 class Spring { x = 0; v = 0; constructor(public w = 9, x = 0) { this.x = x } to(t: number, dt: number, w = this.w) { const e = Math.exp(-w * dt), d = this.x - t, c = (this.v + w * d) * dt; this.v = (this.v - w * c) * e; return (this.x = t + (d + c) * e) } }

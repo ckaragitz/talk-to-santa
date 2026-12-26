@@ -2,7 +2,8 @@ import type { Performance } from './santa/performance.ts'
 import type { Santa } from './santa/santa.ts'
 import { Sound } from './call/audio.ts'
 import { call, NetError, type Take } from './call/net.ts'
-import { family, forget, remember, type View } from './call/store.ts'
+import { family, remember, type View } from './call/store.ts'
+import { setup } from './setup.ts'
 import { Smooth } from './call/smooth.ts'
 import { Magic } from './magic.ts'
 import { Snow } from './snow.ts'
@@ -88,7 +89,7 @@ $<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => {
 }); $('gate-form').querySelector('button')!.disabled = false // it waits for this code: before that, a tap would only reload the page
 
 async function ring() {
-  const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''; const opener = $<HTMLButtonElement>('setup-open'); opener.disabled = true; if (sheet.open) { save(); sheet.close() }
+  const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''; const opener = $<HTMLButtonElement>('setup-open'); opener.disabled = true;
   sound ??= new Sound(); void sound.resume(); void sound.learn(); if ('audioSession' in navigator) try { (navigator as any).audioSession.type = 'play-and-record' } catch { /* not supported */ }
   // the grown-up answers the browser's questions now, so the child never sees them
   const f = family(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone; ticket = call<Ticket>('call', { child: { name: f.name, say: f.say, brought: f.brought, wished: f.wished, about: f.about }, tz, laughed: true })
@@ -100,7 +101,7 @@ async function ring() {
     talk = new Talk(actor!, sound, { see: () => eyes.still(), words: (w, x) => { if (w === 'santa') caption(x) }, name: (n) => { remember({ name: n }); actor!.props.setChild(n) }, ended: (why) => over(why), hearing: (ok) => { deafNote = ok ? '' : stream ? 'Santa cannot hear right now. Hold the dots to whisper to him.' : 'The microphone is off. Hold the dots to whisper to Santa.'; notes() }, timing: (ms) => { (window as any).santaTimings = [...((window as any).santaTimings ?? []), ms] } })
     talk.load(await Promise.race([takes ?? [], new Promise<Take[]>((q) => setTimeout(q, 2500, []))]).catch(() => [])); takes?.then((x) => talk?.load(x)).catch(() => {}); talk.prepare(t)
     const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true); $('self').removeAttribute('data-back'); void cameras()
-    $('ring-note').textContent = m?.getAudioTracks().length ? '' : 'Santa will not hear anything: the microphone is off. Allow it in the browser, then call again.'; listenFor(m)
+    $('ring-note').textContent = m?.getAudioTracks().length ? '' : 'Santa will not hear anything: the microphone is off. Allow it in the browser, then call again.'; listenFor(m); talk.tune(m)
     screen('ringing'); sound.ring(); actor!.play('wave')
   } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; knock(); screen('gate') } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
   b.disabled = opener.disabled = false
@@ -159,7 +160,7 @@ function touch(e: PointerEvent) {
   const nose = actor.elves.rudolph.spot(); if (nose && Math.hypot((nose.x + 1) / 2 - x, ((1 - nose.y) / 2 - y) * (r.height / r.width)) < Math.min(0.24, 120 / r.width)) { actor.elves.rudolph.boop(); sound?.foley('bells'); return }
   const toy = !actor.holding && !sound?.singing && actor.props.at(x * 2 - 1, 1 - y * 2); if (toy && TOYS[toy]) actor.play(TOYS[toy])
 }
-glass.addEventListener('pointerdown', (e) => { if (body.dataset.screen === 'live') { chrome(); void sound?.resume(); touch(e) } }); addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheet.open) done(); shut() } if (body.dataset.screen === 'live') chrome() })
+glass.addEventListener('pointerdown', (e) => { if (body.dataset.screen === 'live') { chrome(); void sound?.resume(); touch(e) } }); addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(); if (body.dataset.screen === 'live') chrome() })
 $('ring').onclick = ring; $('accept').onclick = accept; $('decline').onclick = () => { close(); ready() }; hold($('again'), () => { ready(); void ring() })
 hold($('mute'), () => setMuted(!muted))
 hold($('video'), () => showCamera($('video').getAttribute('aria-pressed') === 'true'))
@@ -182,24 +183,14 @@ addEventListener('resize', sizeUp); new ResizeObserver(sizeUp).observe(glass); a
 }
 
 // ---------------------------------------------------------------- setting up
-const F = ['name', 'say', 'brought', 'wished', 'about'] as const, field = (n: string) => $<HTMLInputElement>('f-' + n), lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
-function fill() { const f = family(); for (const k of F) { const v = f[k]; field(k).value = Array.isArray(v) ? v.join('\n') : v } }
-const MOST = 40
-function save() { const brought = lines(field('brought').value), wished = lines(field('wished').value); $('setup-error').textContent = Math.max(brought.length, wished.length) > MOST ? `Santa can remember the first ${MOST} lines of each list.` : ''
-  remember({ name: field('name').value.trim(), say: field('say').value.trim(), brought: brought.slice(0, MOST), wished: wished.slice(0, MOST), about: field('about').value.trim() }); actor?.props.setChild(family().name || 'You') }
-const sheet = $<HTMLDialogElement>('setup'); $('setup-open').onclick = () => { fill(); $('setup-error').textContent = ''; sheet.show() }; const done = () => { save(); sheet.close(); if (body.dataset.screen === 'ready') ready() }; $('setup-close').onclick = done; $('setup-form').addEventListener('submit', (e) => { e.preventDefault(); done() }); $('setup-form').addEventListener('input', save)
-{ const s = $<HTMLInputElement>('f-sees'); s.checked = family().sees; s.onchange = () => { remember({ sees: s.checked }) } }
-$('forget').onclick = () => { const b = $('forget'); if (b.dataset.sure === undefined) { b.dataset.sure = ''; b.textContent = 'Tap again to forget everything'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Forget everything' }, 5000); return } forget(); fill(); actor?.props.setChild('You'); delete b.dataset.sure; b.textContent = 'Forgotten' }
-addEventListener('gesturestart', (e) => e.preventDefault()) // two fingers must not zoom the page
-let into = ''; document.querySelectorAll<HTMLButtonElement>('.photo').forEach((b) => { b.onclick = () => { into = b.dataset.for!; $<HTMLInputElement>('photo').click() } })
-$<HTMLInputElement>('photo').onchange = async (e) => {
-  const inp = e.target as HTMLInputElement, f = inp.files?.[0]; inp.value = ''; if (!f) return; const b = document.querySelector<HTMLButtonElement>(`.photo[data-for=${into}]`)!, box = $<HTMLTextAreaElement>(into), was = b.textContent; b.disabled = true; b.textContent = 'Reading the photo…'; $('setup-error').textContent = ''
-  try {
+setup({
+  read: async (f) => {
     const bmp = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
-    const { items } = await call<{ items: string[] }>('photo', { type: 'image/jpeg', image: c.toDataURL('image/jpeg', 0.85).split(',')[1] }); if (!items.length) throw new NetError('could_not_read', 422)
-    const have = lines(box.value); box.value = [...have, ...items.filter((x) => !have.some((y) => y.toLowerCase() === x.toLowerCase()))].join('\n'); save()
-  } catch (x) { $('setup-error').textContent = x instanceof NetError ? explain(x) : SAY.could_not_read }
-  b.disabled = false; b.textContent = was
-}
+    const { items } = await call<{ items: string[] }>('photo', { type: 'image/jpeg', image: c.toDataURL('image/jpeg', 0.85).split(',')[1] }); if (!items.length) throw new NetError('could_not_read', 422); return items
+  },
+  trouble: (e) => (e instanceof NetError ? explain(e) : SAY.could_not_read), named: () => actor?.props.setChild(family().name || 'You'), closed: () => { if (body.dataset.screen === 'ready') ready() },
+})
+{ const s = $<HTMLInputElement>('f-sees'); s.checked = family().sees; s.onchange = () => { remember({ sees: s.checked }) } }
+addEventListener('gesturestart', (e) => e.preventDefault()) // two fingers must not zoom the page
 if (import.meta.env.DEV) Object.assign(window as any, { santaDebug: () => ({ santa, actor, talk, sound }) })
 void start()

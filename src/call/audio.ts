@@ -2,42 +2,58 @@ import { visemes, type Mouth, type Timing } from '../santa/visemes.ts'
 import { pcm, type Cue, type Take } from './net.ts'
 
 const RATE = 24000
-export type Foley = 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check' | 'snuffle' | 'shimmer'
+export type Foley = 'shake' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check' | 'snuffle' | 'shimmer'
+
+/** Small sounds from his desk, brought up to where a phone speaker can be heard over a room. */
+const LOUD: Partial<Record<Foley, number>> = { sip: 5, munch: 3, ribbon: 5, paper: 3.5, check: 3, shimmer: 2.4, snuffle: 3.5 }
 
 export class Sound {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' })
-  readonly out: GainNode; private bus: GainNode; private meter: AnalyserNode; private buf = new Float32Array(512); private fx: GainNode; private ringing = 0; private bell: GainNode | null = null
+  readonly out: GainNode; private bus: GainNode; private meter: AnalyserNode; private all: AnalyserNode; private buf = new Float32Array(512); private fx: GainNode; private desk: GainNode; private ringing = 0; private bell: GainNode | null = null
   constructor() {
-    const c = this.ctx; this.out = c.createGain(); this.out.connect(c.destination)
+    const c = this.ctx; this.out = c.createGain(); this.out.connect(c.destination); this.all = c.createAnalyser(); this.all.fftSize = 512; this.out.connect(this.all)
     // his chest and the wooden room: a little low warmth, a touch of clarity, and a short soft echo
     this.bus = c.createGain(); const low = c.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 190; low.gain.value = 3.2; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 5200; air.gain.value = 1.2
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 2.6; comp.attack.value = 0.008; comp.release.value = 0.18; const up = c.createGain(); up.gain.value = 1.25
     const room = c.createConvolver(); room.buffer = this.roomTone(); const wet = c.createGain(); wet.gain.value = 0.07; this.meter = c.createAnalyser(); this.meter.fftSize = 512
     this.bus.connect(low).connect(air).connect(comp).connect(up).connect(this.out); up.connect(room).connect(wet).connect(this.out); this.bus.connect(this.meter)
-    this.fx = c.createGain(); this.fx.gain.value = 0.9; this.fx.connect(this.out)
+    this.fx = c.createGain(); this.fx.gain.value = 0.9; this.desk = this.fx; this.fx.connect(this.out); void this.fetchBells()
   }
   /** What is reaching the ears right now. */
   get now() { return this.ctx.currentTime - Math.min(0.25, this.ctx.outputLatency || this.ctx.baseLatency || 0) }
-  get loud() { this.meter.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; return Math.sqrt(s / this.buf.length) }
-  get level() { return Math.min(1, this.loud * 6) }
+  /** Everything that leaves the speaker: his voice, his bells, the elves. */
+  get loud() { return this.rms(this.all) }
+  private rms(m: AnalyserNode) { m.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; return Math.sqrt(s / this.buf.length) }
+  get level() { return Math.min(1, this.rms(this.meter) * 6) }
   resume() { return this.ctx.state === 'running' ? Promise.resolve() : this.ctx.resume() }
   piece(f: Float32Array, at: number, to: AudioNode = this.bus) { const b = this.ctx.createBuffer(1, f.length, RATE); b.copyToChannel(f as Float32Array<ArrayBuffer>, 0); const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(to); s.start(at); return s }
   channel() { const g = this.ctx.createGain(); g.connect(this.bus); return g }
 
   private roomTone() { const c = this.ctx, n = Math.floor(c.sampleRate * 0.5), b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate; lp += ((Math.random() * 2 - 1) - lp) * 0.35; d[i] = lp * Math.exp(-t * 11) } } return b }
-  private tone(f: number, at: number, d: number, v: number, type: OscillatorType = 'sine', to: AudioNode = this.fx) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, at + d); o.connect(g).connect(to); o.start(at); o.stop(at + d + 0.02) }
-  private noise(at: number, d: number, v: number, f: number, q: number, to?: number) { const c = this.ctx, n = Math.ceil(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = Math.random() * 2 - 1; const s = c.createBufferSource(); s.buffer = b; const p = c.createBiquadFilter(); p.type = 'bandpass'; p.frequency.setValueAtTime(f, at); if (to) p.frequency.exponentialRampToValueAtTime(to, at + d); p.Q.value = q; const g = c.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + d * 0.25); g.gain.linearRampToValueAtTime(0, at + d); s.connect(p).connect(g).connect(this.fx); s.start(at) }
+  private tone(f: number, at: number, d: number, v: number, type: OscillatorType = 'sine', to: AudioNode = this.desk) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, at + d); o.connect(g).connect(to); o.start(at); o.stop(at + d + 0.02) }
+  private noise(at: number, d: number, v: number, f: number, q: number, to?: number) { const c = this.ctx, n = Math.ceil(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = Math.random() * 2 - 1; const s = c.createBufferSource(); s.buffer = b; const p = c.createBiquadFilter(); p.type = 'bandpass'; p.frequency.setValueAtTime(f, at); if (to) p.frequency.exponentialRampToValueAtTime(to, at + d); p.Q.value = q; const g = c.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + d * 0.25); g.gain.linearRampToValueAtTime(0, at + d); s.connect(p).connect(g).connect(this.desk); s.start(at) }
   foley(n: Foley) {
-    const t = this.ctx.currentTime + 0.01, r = Math.random
-    if (n === 'bells') for (let i = 0; i < 7; i++) { const at = t + r() * 0.05, f = 2100 + r() * 2300; this.tone(f, at, 0.32 + r() * 0.3, 0.035); this.tone(f * 2.42, at, 0.18, 0.018); this.tone(f * 1.51, at, 0.22, 0.014) }
+    const t = this.ctx.currentTime + 0.01, r = Math.random, g = (this.desk = this.ctx.createGain()); g.gain.value = LOUD[n] ?? 1; g.connect(this.fx)
+    if (n === 'shake') { if (!this.jingle(0.72, 2.45)) for (const at of [0.17, 0.52, 0.87, 1.24, 1.6, 1.95]) this.clink(t + at, 0.09) }
+    else if (n === 'bells') { if (!this.jingle(0.45, 0.5)) this.clink(t, 0.05) }
     else if (n === 'sip') { this.noise(t, 0.42, 0.12, 900, 2.5, 2600); this.tone(190, t + 0.62, 0.12, 0.07) }
     else if (n === 'munch') for (let i = 0; i < 3; i++) this.noise(t + i * 0.05 + r() * 0.02, 0.05, 0.22, 1700 + r() * 1200, 1.2)
     else if (n === 'ribbon') this.noise(t, 0.34, 0.07, 2600, 1.4, 5200)
     else if (n === 'paper') { this.noise(t, 0.26, 0.10, 3200, 0.8, 1800); this.noise(t + 0.12, 0.2, 0.06, 4600, 1) }
     // Rudolph: the bells on his collar, and two soft puffs through a big nose
-    else if (n === 'snuffle') { this.foley('bells'); for (const [at, d, v] of [[0.95, 0.16, 0.10], [1.22, 0.13, 0.08], [1.46, 0.34, 0.13]]) { this.noise(t + at, d, v, 620, 1.1, 340); this.noise(t + at, d, v * 0.4, 1500, 0.9, 900) } }
+    else if (n === 'snuffle') { if (!this.jingle(0.45, 0.5)) this.clink(t, 0.05); for (const [at, d, v] of [[0.95, 0.16, 0.10], [1.22, 0.13, 0.08], [1.46, 0.34, 0.13]]) { this.noise(t + at, d, v, 620, 1.1, 340); this.noise(t + at, d, v * 0.4, 1500, 0.9, 900) } }
     else if (n === 'shimmer') for (let i = 0; i < 18; i++) { const at = t + i * 0.075 + r() * 0.03, f = 523.25 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + (i < 10 ? Math.floor(i / 5) : Math.floor((19 - i) / 5)) + 1); this.tone(f, at, 1.1, 0.032); this.tone(f * 2.76, at, 0.3, 0.008) }
     else { this.noise(t, 0.09, 0.09, 3800, 2, 2600); this.noise(t + 0.1, 0.16, 0.12, 3000, 2, 5200); this.tone(1568, t + 0.24, 0.5, 0.05); this.tone(2093, t + 0.32, 0.6, 0.05) }
+  }
+  /** One stroke of small bells, made on the spot, for as long as the recording is not here yet. */
+  private clink(t: number, v: number) { for (let i = 0; i < 9; i++) { const at = t + Math.random() * 0.05, f = 2300 + Math.random() * 3300; this.tone(f, at, 0.3 + Math.random() * 0.3, v); this.tone(f * 1.51, at, 0.2, v * 0.5) } }
+  /** His sleigh bells: a real strap of bells (tools/assets/bells.py). */
+  private strap: AudioBuffer | null = null; private ringsTill = 0
+  private async fetchBells() { try { const r = await fetch('/assets/sounds/bells.mp3'); if (r.ok) this.strap = await this.ctx.decodeAudioData(await r.arrayBuffer()) } catch { /* the made ones do */ } }
+  get jingling() { return this.ctx.currentTime < this.ringsTill }
+  private jingle(v: number, secs: number) {
+    const b = this.strap; if (!b) return false; const c = this.ctx, t = c.currentTime + 0.01, s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.setValueAtTime(v, t); if (secs < b.duration) { g.gain.setValueAtTime(v, t + secs * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + secs) }
+    s.connect(g).connect(this.out); s.start(t); s.stop(t + Math.min(secs, b.duration)); this.ringsTill = Math.max(this.ringsTill, t + secs); return true
   }
   /** The elves' choir: a real recording (tools/assets/elves.py), fetched ahead of the call. */
   private song: Promise<AudioBuffer | null> | null = null; private choir: { gain: GainNode; src: AudioBufferSourceNode; until: number } | null = null
@@ -58,7 +74,7 @@ export class Sound {
   stopRing() { const b = this.bell; this.ringing++; this.bell = null; if (!b) return; const t = this.ctx.currentTime; b.gain.setValueAtTime(0.5, t); b.gain.linearRampToValueAtTime(0, t + 0.08); setTimeout(() => b.disconnect(), 200) }
   /** One small bell for each touch, stepping up a tune, soft enough not to talk over him. */
   private step = 0; private lastTouch = 0
-  touch() { const t = this.ctx.currentTime + 0.005; if (t - this.lastTouch < 0.05) return; if (t - this.lastTouch > 3) this.step = 0; this.lastTouch = t; const tune = [0, 4, 7, 12, 7, 9, 12, 16, 12, 14, 16, 19], f = 1046.5 * 2 ** (tune[this.step++ % tune.length] / 12); this.tone(f, t, 0.5, 0.05); this.tone(f * 2.76, t, 0.16, 0.012) }
+  touch() { const t = this.ctx.currentTime + 0.005; if (t - this.lastTouch < 0.05) return; if (t - this.lastTouch > 3) this.step = 0; this.lastTouch = t; const tune = [0, 4, 7, 12, 7, 9, 12, 16, 12, 14, 16, 19], f = 1046.5 * 2 ** (tune[this.step++ % tune.length] / 12); this.tone(f, t, 0.5, 0.05, 'sine', this.fx); this.tone(f * 2.76, t, 0.16, 0.012, 'sine', this.fx) }
   chime(up: boolean) { const t = this.ctx.currentTime + 0.02; (up ? [659, 988, 1319] : [784, 587, 440]).forEach((f, i) => this.tone(f, t + i * 0.11, 0.35, 0.1, 'sine', this.out)) }
 }
 
