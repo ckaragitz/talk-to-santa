@@ -4,6 +4,8 @@ A video call with Santa for a very young child. He is a real-time 3D character w
 
 Children can touch the screen, too. Every tap makes gold dust and a small bell, Santa picks up whatever is tapped on his desk, Rudolph's nose lights up under a finger, and now and then it snows right in Santa's room.
 
+Anybody close to the phone can interrupt him by talking to him. His own voice from the speaker does not count, and neither does the chatter of a party: he measures how loud the room is while the phone rings, listens for voices that stand out from it, and keeps quiet when words were plainly not for him.
+
 ## How a call works
 
 1. A grown-up opens the site, types the North Pole secret code, and taps **Ring now**. The browser's camera and microphone questions appear now, not in front of the child.

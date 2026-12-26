@@ -65,7 +65,7 @@ test('an early guess is confirmed, corrected, or not answered twice', async () =
 })
 for (const busy of [true, false]) test(`talking over him stops him (his answer ${busy ? 'still being written' : 'already complete'}), and old words are not answered later`, async () => {
   const t = await started(), story = line('Once upon a time there was a reindeer with a shiny nose.', 6); plan = () => (busy ? { lines: story.slice(0, 2), hang: true } : { lines: story })
-  t.final('tell a story'); await run(t, 1.5); assert.equal(t.speaking, true, 'he is telling it'); t.final('ball'); t.ears.voiced = 1; t.partial('look at my truck'); assert.equal(t.listening, true)
+  t.final('tell a story'); await run(t, 1.5); assert.equal(t.speaking, true, 'he is telling it'); t.final('ball'); t.ears.over = clock; t.partial('look at my truck'); assert.equal(t.listening, true)
   assert.equal(hushes, busy ? 1 : 0, 'a stray "stop" could silence the next answer'); plan = () => ({ lines: line('What a big truck!') }); t.final('look at my truck'); await run(t, 9)
   assert.deepEqual(said().slice(0, 2), ['tell a story', 'look at my truck']); assert.ok(!said().includes('ball')); assert.equal(asked[1].interrupted, busy); t.hangUp()
 })
@@ -134,4 +134,20 @@ test('while he talks, only a voice louder than his own echo is passed on, from i
 })
 test('his own muffled words, too short to recognise, do not count as somebody talking', async () => {
   const t = await started(); plan = () => ({ lines: line('Once upon a time there was a reindeer.', 4) }); t.final('tell a story'); await run(t, 1.5); assert.equal(t.speaking, true); t.final('Oh.'); await run(t, 6); assert.deepEqual(said(), ['tell a story']); t.hangUp()
+})
+test('at a party, somebody at the phone may interrupt him, and the chatter behind them may not', async () => {
+  const story = line('Once upon a time there was a reindeer with a shiny nose.', 8), party = (secs: number, his: number, person = 0) => { for (let i = 0; i < secs * 20; i++) { t.ears.his = his; t.ears.heard(new Int16Array(800).fill(9), Math.hypot(0.05 * (0.6 + 0.4 * Math.abs(Math.sin(i * 1.7))), his * 0.2, person)); clock += 50 } }
+  const t = await started(); party(15, 0); t.since = clock; assert.ok(t.ears.room > 0.02); assert.equal(t.ears.near, false)
+  t.partial('did anybody take the turkey out'); t.eager('did anybody take the turkey out'); t.final('Did anybody take the turkey out?'); await run(t, 1); assert.deepEqual(said(), [], 'not for him')
+  t.final('Look, Santa is on the phone!'); await run(t, 1); assert.deepEqual(said(), ['Look, Santa is on the phone!'], 'his name counts from anywhere'); await run(t, 4)
+  plan = () => ({ lines: story }); party(1, 0, 0.2); assert.equal(t.ears.near, true); t.final('tell me a story'); await run(t, 1.5); assert.equal(t.speaking, true)
+  party(5, 0.1); t.partial('pass me that big plate'); t.final('Pass me that big plate.'); await run(t, 0.2); assert.equal(t.speaking, true, 'he goes on'); assert.equal(t.pending, '')
+  party(1, 0.1, 0.2); plan = () => ({ lines: line('A truck!') }); t.partial('i got a truck'); assert.equal(t.speaking, false, 'he stops for her'); t.final('I got a truck!'); await run(t, 3); assert.equal(said().at(-1), 'I got a truck!'); t.hangUp()
+})
+test('a stray word does not interrupt him, "stop" does', async () => {
+  const t = await started(); plan = () => ({ lines: line('Once upon a time there was a reindeer.', 6) }); t.final('tell a story'); await run(t, 1.5); t.ears.over = clock; t.partial('ball'); assert.equal(t.speaking, true); t.partial('stop'); assert.equal(t.speaking, false); t.hangUp()
+})
+test('two words about him, half drowned by his own voice, are answered when he has finished', async () => {
+  const t = await started(); plan = () => ({ lines: line('Ho ho, I heard you and that sounds wonderful to me!', 4) }); t.final('tell a story'); await run(t, 1.5); assert.equal(t.speaking, true); plan = () => ({ lines: line('They are munching carrots!') })
+  t.final('Wonderful'); assert.equal(t.pending, '', 'his own word'); t.final('Reindeer doing'); assert.equal(t.speaking, true); await run(t, 6); assert.equal(said().at(-1), 'Reindeer doing'); t.hangUp()
 })
