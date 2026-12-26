@@ -150,6 +150,20 @@ export class Elves {
       })
     }
   }
+  /** Two of them dance beside him: they hop on the beat, swing about, and throw an arm up in turn. */
+  dance() {
+    this.rudolph.leave(); for (const b of this.bits) b.elf.root.visible = false; this.bits = []; const beat = 60 / 132
+    for (const side of [-1, 1]) {
+      const z = -24, up0 = this.narrow ? 38 : 0, x = side * Math.min(76, this.edge(z) - (this.narrow ? 26.5 : 31)), size = this.narrow ? 0.75 : 1, dur = 60
+      this.add(dur, (t, e) => {
+        const up = ease(clamp(t / 0.5)) * ease(clamp((dur - t) / 0.4)), b = t / beat, hop = Math.abs(Math.sin(b * Math.PI)), sway = Math.sin(b * Math.PI / 2) * side, bar = Math.floor(b / 4) % 4
+        e.root.scale.setScalar(size); e.root.position.set(x + sway * 3 * up, -122 + up * (45 + up0) + hop * 3.4 * up, z); e.root.rotation.set(0, -side * 0.16 + (bar === 3 ? 0.5 * Math.sin(b * Math.PI) : 0.18 * sway), sway * 0.12)
+        e.pose({ run: b / 2, amt: 0.35, wave: bar % 2 ? clamp(0.5 + 0.5 * sway * side * 2) : 0, carry: false, look: sway * 0.2, t, nod: 0.12 * Math.sin(b * Math.PI * 2), sing: 0.35 * hop })
+      })
+    }
+  }
+  /** Whatever they were singing or dancing is over: down they go. */
+  rest() { for (const b of this.bits) b.t = Math.max(b.t, b.dur - 0.4) }
   /** Called when Santa mentions or summons them. */
   summon() { if (this.rudolph.here) return; this.onJingle?.(); const r = Math.random(); if (r < 0.4) this.chase(); else if (r < 0.75) { this.peek(); if (Math.random() < 0.5) this.dash() } else this.dash() }
 

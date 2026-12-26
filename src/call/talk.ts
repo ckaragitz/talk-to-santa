@@ -3,6 +3,7 @@ import { Utterance, type Sound } from './audio.ts'
 import { dangling, Ears } from './ears.ts'
 import { call, NetError, pcm, say, type Take } from './net.ts'
 import { tender } from '../../server/tender.ts'
+import { DANCED, SHOWS } from './shows.ts'
 
 export interface Ticket { token: string; minutes: number; ears: string | null; hello: string }
 export type Heard = { kind: 'said' | 'babble' | 'quiet' | 'note' | 'ending'; text?: string }
@@ -28,8 +29,7 @@ export interface Events { see?(): string | undefined; words(who: 'santa' | 'chil
 
 const clean = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}' ]/gu, ' ').split(/\s+/).filter(Boolean)
 const same = (a: string, b: string) => clean(a).join(' ') === clean(b).join(' ')
-/** What the elves sing, so that it is not taken for somebody talking to him. */
-const SONG = 'jingle bells jingle bells jingle all the way oh what fun it is to ride in a one horse open sleigh hey', NOW = /\b(santa|stop|no more|enough|quiet|shh+|too loud|all done|help)\b/i
+const NOW = /\b(santa|stop|no more|enough|quiet|shh+|too loud|all done|help)\b/i
 /** Words that are surely for him, however far away. */
 const HIS = /\b(santa|claus|rudolph|reindeers?|el(?:f|ves)|north pole|ho ho)\b/i
 /** Nothing but a hello, which his own hello answers. */
@@ -72,13 +72,15 @@ export class Talk {
     const u = new Utterance(this.snd, false, { cue: (n) => this.cue(n), start: () => {}, track: (m) => { this.actor.mode = 'speaking'; this.actor.speak(m, () => this.snd.now) }, words: (w) => { this.recent = (this.recent + ' ' + w).slice(-400) } })
     u.seg(0, t.text, []); u.take(0, t); u.close(); this.aside = u
   }
-  /** The elves sing when he has finished his sentence: singing under his voice would be lost. */
-  private carol: Turn | null = null; private sung = false
-  private sing() {
-    this.carol = null; const me = this.cutAt
-    void this.snd.carol(() => this.live && !this.over && this.cutAt === me && !this.turn).then((ok) => { if (!ok || !this.live) return; this.sung = true; this.recent = `${this.recent} ${SONG}`.slice(-400); this.actor.play('carol'); this.on.words('santa', '♪ Jingle bells, jingle bells, jingle all the way! ♪') })
+  /** The elves sing, a duck quacks or the dance begins when he has finished his sentence: under his voice it would be lost. */
+  private next: { turn: Turn | null; name: string } | null = null; private shown = ''
+  private show(name: string) {
+    this.next = null; const me = this.cutAt, s = SHOWS[name]
+    void this.snd.show(s.file, () => this.live && !this.over && this.cutAt === me && !this.turn).then((ok) => { if (!ok || !this.live) return; this.shown = name; this.recent = `${this.recent} ${s.heard}`.slice(-400); this.actor.play(s.clip); if (s.caption) this.on.words('santa', s.caption) })
   }
-  private cue(n: string) { if (n === 'carol') { this.carol = this.turn; void this.snd.learn() } else if (n === 'chuckle') this.actor.chuckle(1.9); else if (n === 'elf') { this.actor.elves.summon(); this.actor.play('elf') } else this.actor.play(n) }
+  /** "Santa says" goes on by itself: while they are busy clapping, nobody says a word. How many rounds so far. */
+  private rounds = 0
+  private cue(n: string) { if (n in SHOWS) { if (this.next?.turn !== this.turn || this.next?.name !== 'freeze_dance') this.next = { turn: this.turn, name: n }; void this.snd.learn(SHOWS[n].file) } else if (n === 'chuckle') this.actor.chuckle(1.9); else if (n === 'elf') { this.actor.elves.summon(); this.actor.play('elf') } else this.actor.play(n) }
 
   /** Nothing of his is playing over it, and we are sure she has finished: let him speak. */
   private free(t: Turn | null) { if (t && !this.aside && !(t.spec && t.heard)) t.u.release() }
@@ -87,7 +89,7 @@ export class Talk {
     const was = this.turn; if (was) this.cut(was, false); if (h.kind !== 'quiet') this.quiets = 0; if (h.text && h.kind === 'said') this.on.words('child', h.text); this.begin({ heard: h }, h, false, folds, first)
   }
   private begin(body: Record<string, unknown>, heard: Heard | undefined, held: boolean, folds = 0, first = performance.now()) {
-    this.snd.stopCarol(); const now = performance.now(), t: Turn = { abort: new AbortController(), done: false, at: now, fresh: now, heard, body, spec: held, hm: null, folds, first, u: null as any }
+    if (this.snd.singing) this.actor.endShow(); this.snd.stopShow(); this.shown = ''; const now = performance.now(), t: Turn = { abort: new AbortController(), done: false, at: now, fresh: now, heard, body, spec: held, hm: null, folds, first, u: null as any }
     t.u = new Utterance(this.snd, held || !!this.aside, {
       cue: (n) => this.cue(n), start: () => {}, track: (m) => { if (this.turn === t) { this.actor.mode = 'speaking'; this.actor.speak(m, () => this.snd.now) } },
       words: (w) => { this.recent = (this.recent + ' ' + w).slice(-400); this.on.words('santa', w) },
@@ -127,7 +129,7 @@ export class Talk {
   }
   private say(id: string, t: Turn) { const k = this.takes.get(id); if (k) t.u.append(k, [{ name: id === 'bye' ? 'wave' : 'look_around', at: 0 }]) }
   /** Stop him. If the server is still working on his answer, `tell` it now, unless new words follow at once and carry the news themselves. */
-  private cut(t: Turn, tell = true) { if (t.see && !t.u.started) this.unseen = t.see; t.abort.abort(); t.u.stop(); this.aside?.stop(); this.aside = null; if (this.turn === t) this.turn = null; this.carol = null; this.pending = ''; this.actor.hush(); this.cutAt = performance.now(); if (tell && this.unsettled && this.ticket) void call('hush', { token: this.ticket.token }).catch(() => {}) }
+  private cut(t: Turn, tell = true) { if (t.see && !t.u.started) this.unseen = t.see; t.abort.abort(); t.u.stop(); this.aside?.stop(); this.aside = null; if (this.turn === t) this.turn = null; this.next = null; this.pending = ''; this.actor.hush(); this.cutAt = performance.now(); if (tell && this.unsettled && this.ticket) void call('hush', { token: this.ticket.token }).catch(() => {}) }
 
   /** His own voice coming back through the microphone is not the child talking. Once he has stopped, a voice in the room means it is really her; while he talks, a voice louder than his echo does. */
   private echo(t: string) {
@@ -190,7 +192,7 @@ export class Talk {
   /** Say goodbye and end. Once he has begun his goodbye, nothing replaces it. */
   hurry() { if (this.over || this.turn?.heard?.kind === 'ending') return; this.closing = true; this.send({ kind: 'ending' }) }
   update(visible: boolean) {
-    const now = performance.now(), a = this.actor; a.childVoice = this.speaking ? 0 : this.ears.level; a.voice = this.speaking || this.aside ? this.snd.level : 0
+    const now = performance.now(), a = this.actor; a.childVoice = this.speaking ? 0 : this.ears.level; a.voice = this.speaking || this.aside ? this.snd.level : 0; a.frozen = this.snd.frozen; a.tune = this.snd.beat
     if (this.aside) { this.aside.update(); if (this.aside.finished) { this.aside = null; this.stoppedAt = now; this.wiped = false; this.free(this.turn); if (!this.turn?.u.started) { a.hush(); a.mode = this.turn ? 'thinking' : 'listening' } } }
     this.ears.his = this.snd.loud; this.ears.guard = this.leaky && !this.snd.singing && (this.speaking || !!this.aside || now - this.stoppedAt < 300)
     if (!this.wiped && now - this.stoppedAt > 250) { this.wiped = true; this.ears.voiced = 0 } // the last of his own voice
@@ -202,15 +204,20 @@ export class Talk {
       if (!t.u.started && !t.hm && !this.aside && t.heard && !t.spec && !t.u.coming && wait > 2000 && now - this.filled > 45_000 && t.heard.kind === 'said' && !tender(t.heard.text)) { const k = this.pick('hm'); if (k) { this.filled = now; this.lastPick = k.id; t.u.hold(); this.interject(k); t.hm = this.aside } }
       if (!t.done && now - Math.max(t.fresh, this.started) > 9000) { t.abort.abort(); this.unsettled = true; this.settle(t, 'error') }
       if (this.turn === t && t.u.finished) {
-        this.turn = null; a.hush(); a.mode = 'listening'; if (['surprised', 'curious', 'thinking', 'sleepy', 'excited'].includes(a.mood)) a.mood = 'happy'; this.since = this.stoppedAt = now; this.wiped = false; this.wanted = 0; this.ears.voiced = 0
+        this.turn = null; a.hush(); a.mode = 'listening'; if (['surprised', 'curious', 'thinking', 'sleepy', 'excited'].includes(a.mood)) a.mood = 'happy'; this.since = this.stoppedAt = now; this.wiped = false; this.wanted = 0; this.ears.voiced = 0; this.rounds = /\bsanta says\b/i.test(t.u.spoken) ? this.rounds + 1 : 0
         if (this.bye || this.last) { this.over = true; a.play('wave'); setTimeout(() => { if (this.live) this.on.ended(this.bye || this.closing ? 'bye' : this.fails >= 3 ? 'trouble' : 'budget') }, 1900); return }
-        if (this.carol === t) this.sing()
+        if (this.next?.turn === t) this.show(this.next.name)
         else if (this.pending) { const p = this.pending; this.pending = ''; this.send({ kind: 'said', text: p }) }
       }
       return
     }
     if (this.snd.singing) { this.since = this.stoppedAt = now; this.ears.voiced = 0; this.talking = 0; this.wiped = false; return }
-    if (this.sung) { this.sung = false; if (this.pending) { const p = this.pending; this.pending = ''; this.send({ kind: 'said', text: p }); return } }
+    if (this.shown) {
+      const n = this.shown; this.shown = ''
+      // whoever really needed him has been answered already; the rest was happy noise
+      if (n === 'freeze_dance' && !this.over) { a.endShow(); this.pending = ''; this.send({ kind: 'note', text: DANCED }); return }
+      if (this.pending) { const p = this.pending; this.pending = ''; this.send({ kind: 'said', text: p }); return }
+    }
     if (this.over || !visible) { this.since = now; return }
     if (this.half && now - Math.max(this.halfAt, this.heardAt) > 1200) { const h = this.half; this.half = ''; this.send({ kind: 'said', text: h }); return } // that was all
     if (this.talking && now - this.talking > 8000 && now - this.heardAt < 1500 && this.latest) { this.wanted = now; const all = this.whole(this.latest); this.half = ''; this.begin({ heard: { kind: 'said', text: all } }, { kind: 'said', text: all }, true); this.commit(this.turn!); return } // a very long story
@@ -218,8 +225,9 @@ export class Talk {
     if (!this.closing && now - this.started > (this.ticket!.minutes * 60 - 50) * 1000) { this.hurry(); return }
     // happy babble or crying with no words in it still deserves an answer, even if the room never goes quiet
     const v = this.ears.voiced; if (now - this.heardAt > 2500 && now - this.cutAt > 1500 && now - this.babbled > 8000 && ((v > 0.9 && this.ears.silent > 1.7) || (v > 4 && now - this.babbled > 20_000))) { this.babbled = now; this.send({ kind: 'babble' }); return }
+    if (this.rounds && this.rounds < 9 && now - Math.max(this.stoppedAt, this.heardAt) > 5000) { this.send({ kind: 'quiet' }); return }
     if (this.ears.level > 0.08) this.since = now
     const pause = [9000, 14000, 22000][this.quiets]; if (pause && now - this.since > pause) { this.quiets++; this.send({ kind: 'quiet' }) }
   }
-  hangUp() { this.snd.stopCarol(); this.over = true; this.live = false; if (this.turn) this.cut(this.turn); this.aside?.stop(); this.aside = null; this.ears.close(); this.actor.hush(); this.actor.mode = 'idle'; this.actor.onSound = undefined }
+  hangUp() { this.snd.stopShow(); this.actor.frozen = false; this.actor.endShow(); this.over = true; this.live = false; if (this.turn) this.cut(this.turn); this.aside?.stop(); this.aside = null; this.ears.close(); this.actor.hush(); this.actor.mode = 'idle'; this.actor.onSound = undefined }
 }

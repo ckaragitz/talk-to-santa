@@ -139,8 +139,12 @@ void main() {
     #endif
   #else
     vec3 Nd = N; vec3 alb = vec3(.74, .72, .69) * (.72 + .5 * fbm(vR.xy * 2.3 + vR.z * 1.7)); float rough = .95, f0 = .02, shp = 2.; vec3 shc = vec3(.1);
+    #define FURRY
   #endif
   float sh = shadowAt(vP, N, .012), ao = vAo; vec3 c = vec3(0.);
+  #ifdef FURRY
+    sh = mix(1., sh, .38);                                                       // as soft as on the hairs that grow from it (strands.ts), or every sleeve that passes leaves a grey patch full of bright tips
+  #endif
   #define CL(L, C, v) c += C * (v) * (alb * max((dot(Nd, L) + .22) / 1.49, 0.) + sheen(Nd, V, L, shc, shp) + (f0 > .5 ? vec3(1., .72, .32) : vec3(1.)) * specBRDF(Nd, V, L, rough, f0) * (f0 > .5 ? .8 : 1.) * PI * .35);
   CL(uKeyDir, uKeyCol, sh * mix(.18, 1., ao)) CL(uFillDir, uFillCol, ao) CL(uFireDir, uFireCol, ao) CL(uLampDir, uLampCol, ao)
   c += alb * irradiance(Nd) * ao + shc * irradiance(N) * powr(1. - max(dot(Nd, V), 0.), 3.) * .7 * ao;

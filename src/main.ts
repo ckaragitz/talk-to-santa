@@ -6,6 +6,7 @@ import { family, remember, type View } from './call/store.ts'
 import { setup } from './setup.ts'
 import { Smooth } from './call/smooth.ts'
 import { Magic } from './magic.ts'
+import { SHOWS } from './call/shows.ts'
 import { Snow } from './snow.ts'
 import { Talk, type Ticket } from './call/talk.ts'
 import { Eyes } from './call/eyes.ts'
@@ -46,10 +47,14 @@ let before = 0, lift = 1, unseen = 0 // behind the closed door a few pictures ar
 /** Typing comes first. Santa is put together in small steps: one between two pictures of the page, and none while somebody is at the code box. */
 let typed = -1e9; for (const n of ['keydown', 'input', 'pointerdown', 'focusin']) addEventListener(n, () => { typed = performance.now() }, { capture: true, passive: true })
 const pace = async () => { do await new Promise<void>((f) => { const k = setTimeout(f, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(k); f() })) }); while (!entered && performance.now() - typed < 600) }
+let icy = false
+/** The recordings and the frost for the games, fetched quietly once the call is well under way. */
+async function toybox() { await new Promise((f) => setTimeout(f, 9000)); if (!liveAt) return; new Image().src = '/assets/ui/frost.webp'; for (const s of Object.values(SHOWS)) if (liveAt) await sound?.learn(s.file) }
 function draw(now: number) {
   requestAnimationFrame(draw); if (!santa || !actor || document.hidden || (body.dataset.screen === 'gate' && body.dataset.door !== 'open' && (++unseen > 3 || (!entered && now - typed < 600)))) { before = now; return }
   const gap = now - before; before = now; fit()
-  talk?.update(!document.hidden); actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000)
+  talk?.update(!document.hidden); if (icy !== !!(talk && sound?.frozen)) { icy = !icy; $('frost').classList.toggle('on', icy) }
+  actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000)
   // keep the picture smooth on any device: trade fine hair and pixels for frame rate
   smooth.frame(gap)
   if (liveAt) { const s = Math.floor((now - liveAt) / 1000), c = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if ($('clock').textContent !== c) $('clock').textContent = c }
@@ -129,7 +134,7 @@ function listenFor(m: MediaStream | null) {
     const again = async () => { if (stream !== m || !talk) return; try { const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (stream !== m || !talk) { a.getTracks().forEach((x) => x.stop()); return } m!.removeTrack(t); a.getAudioTracks().forEach((x) => m!.addTrack(x)); talk.relisten(m!); listenFor(m); deafNote = ''; notes() } catch { setTimeout(again, 3000) } }; void again() }
   for (const t of m?.getVideoTracks() ?? []) t.onended = () => { if (stream === m) $('self').toggleAttribute('data-off', true) }
 }
-async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
+async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); void toybox(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
 function close() { magic.clear(); talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); muted = false; deafNote = ''; notes() }
 function over(why: 'bye' | 'budget' | 'trouble' | 'hung') { const n = family().name; close(); sound?.chime(false); $('ended-title').textContent = n ? `Merry Christmas, ${n}!` : 'Merry Christmas!'; $('ended-line').textContent = why === 'trouble' ? 'The snow is too thick for a call right now' : 'Santa went to feed the reindeer'; screen('ended'); if (actor) { actor.mood = 'happy'; actor.play('wave') } }
 
@@ -184,7 +189,7 @@ hold($('video'), () => showCamera($('video').getAttribute('aria-pressed') === 't
 hold($('end'), () => over('hung')); hold($('helper'), () => { ($('help') as HTMLDialogElement).show(); chrome() })
 $('help-close').onclick = () => ($('help') as HTMLDialogElement).close(); const shut = () => ($('help') as HTMLDialogElement).close()
 $<HTMLFormElement>('whisper').addEventListener('submit', (e) => { e.preventDefault(); const i = $<HTMLInputElement>('w-text'), t = i.value.trim(); if (!t) return; i.value = ''; talk?.send({ kind: 'note', text: t }); shut() })
-$('notes').onclick = (e) => { const n = (e.target as HTMLElement).dataset.note; if (n) { talk?.send({ kind: 'note', text: n }); shut() } }
+for (const id of ['notes', 'games']) $(id).onclick = (e) => { const n = (e.target as HTMLElement).dataset.note; if (n) { talk?.send({ kind: 'note', text: n }); shut() } }
 $('acts').onclick = (e) => { const n = (e.target as HTMLElement).dataset.act; if (n && actor) { if (n === 'elf') actor.elves.summon(); actor.play(n); shut() } }
 $('cap').onclick = () => { const c = !family().captions; remember({ captions: c }); body.toggleAttribute('data-captions', c); $('cap').setAttribute('aria-pressed', String(c)) }; $('cap').setAttribute('aria-pressed', String(family().captions))
 $('goodbye').onclick = () => { talk?.hurry(); shut() }

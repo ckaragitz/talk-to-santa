@@ -9,6 +9,7 @@ import { definition } from '../server/santa.ts'
 import { CLIPS_AND_MOODS } from './names.ts'
 import { bad, bad2, bad3, ok, ok2, ok3 } from './probes.ts'
 import { CUES } from '../server/stage.ts'
+import { DANCED, SHOWS, halts } from '../src/call/shows.ts'
 
 const run = (s: string, size: number) => { const p = new StageParser(), all: Script[] = []; for (let i = 0; i < s.length; i += size) all.push(p.push(s.slice(i, i + size))); all.push(p.push(' '), p.end()); return { segs: all.flatMap((x) => x.segments), name: all.find((x) => x.name)?.name, bye: all.some((x) => x.bye) } }
 
@@ -23,7 +24,7 @@ test('nothing in brackets, stars or tags is ever spoken', () => {
   assert.equal(run('Hi 🎅 there — friend!', 3).segs[0].text, 'Hi there, friend!')
 })
 test('every stage cue Santa may use exists on stage', () => {
-  for (const c of CUES) assert.ok(CLIPS_AND_MOODS.has(c), c)
+  for (const c of CUES) assert.ok(CLIPS_AND_MOODS.has(SHOWS[c]?.clip ?? c), c)
   const asked = [...definition().system.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]); for (const c of asked) assert.ok(CUES.has(c) || c === 'bye' || c === 'pass', `santa.md mentions [${c}]`)
 })
 test('names are first names only', () => {
@@ -102,4 +103,18 @@ test('if he says the elves are singing, they sing', () => {
   const sings = (s: string) => { const p = new StageParser(), a = p.push(s), b = p.end(); return [...a.segments, ...b.segments].flatMap((x) => x.cues).filter((c) => c.name === 'carol').length }
   for (const s of ['The elves! They are singing in the workshop! [happy] Can you clap?', 'Shh, listen! [carol] Here come the elves!', 'Do you hear the elves singing?', 'Pip is singing Jingle Bells! [elf] The elves are singing too!', 'Songs! [carol] The elves are singing! They sing so loud!', 'Los elfos est\u00e1n cantando!']) assert.equal(sings(s), 1, s)
   for (const s of ['The elves love to sing!', 'The elves are dancing!', 'Can your family sing with me?', 'Rudolph sneezed so loud!', 'Did the elves sing for you?', 'I can hear you! Hello!']) assert.equal(sings(s), 0, s)
+})
+test('once he has said how the dance goes, the music comes, once', () => {
+  const n = (s: string) => run(s, 5).segs.flatMap((x) => x.cues).filter((c) => c.name === 'freeze_dance').length
+  for (const s of ['Freeze dance! [freeze_dance] When the music stops, freeze!', 'A dance party! When the music stops, everybody freeze!', '[freeze_dance] Dance, everybody! [freeze_dance] Freeze when the music stops!']) assert.equal(n(s), 1, s)
+  for (const s of ['Hooray! [clap] What a freeze! Do you want to do it again?', 'I love to dance! [dance] The elves do too!']) assert.equal(n(s), 0, s)
+})
+test('the music stops and starts on time, a little differently every time', () => {
+  for (const r of [0, 0.5, 0.999]) { const h = halts(() => r); assert.equal(h.length, 2); for (const [a, b] of h) assert.ok(b - a >= 2.4 && b - a < 3.4); assert.ok(h[1][0] - h[0][1] > 4) }
+  assert.notDeepEqual(halts(() => 0.1), halts(() => 0.8))
+})
+test('nothing in the games trips over the safety rules', () => {
+  const lines = ['Shh, listen! Who is in my noisy box?', 'Quack quack! It was a duck! One more?', 'The cow! Listen to this!', 'Freeze dance! When the music stops, freeze!', 'Hooray for everybody! Do you want to dance again?', 'You froze like icicles!', 'What a freeze! You are so good at dancing!', 'Santa says clap your hands!', 'Santa says wave to everybody!', 'Santa says touch your nose!', 'Santa says reach for the stars!', 'Santa says reach up high!', 'Hooray! Santa says stomp your feet!', 'Santa says fly like a reindeer!', 'Santa says wiggle and dance!', 'Santa says nod your head!', 'Santa says play peekaboo!', 'Hooray for everybody! What a team!', 'Again! Santa says clap your hands!']
+  for (const l of lines) assert.equal(check(l), null, l)
+  assert.ok(DANCED.length > 40)
 })

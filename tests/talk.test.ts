@@ -23,8 +23,8 @@ globalThis.fetch = (async (url: string, init: any) => {
 const take = (id: string, text: string, secs: number) => ({ id, text, audio: sound(secs) })
 function call(o: { takes?: boolean } = {}) {
   const ctx = { get currentTime() { return clock / 1000 } }
-  const snd: any = { ctx, get now() { return clock / 1000 }, level: 0, loud: 0, foley() {}, till: 0, songs: 0, get singing() { return clock < snd.till }, learn: async () => null, carol: async (ok: () => boolean) => { if (!ok()) return false; snd.songs++; snd.till = clock + 9500; return true }, stopCarol() { snd.till = 0 }, channel: () => { const who = ++channels, g = { who, off: false, gain: { setValueAtTime() {}, linearRampToValueAtTime() { g.off = true; for (const p of playing) if (p.who === who) p.to = Math.min(p.to, clock / 1000) } }, disconnect() {} }; return g }, piece: (f: Float32Array, at: number, to: any) => { playing.push({ from: at, to: at + f.length / RATE, who: to.who }); return { stop() {}, onended: null } } }
-  const actor: any = { mode: '', mood: '', stop() {}, play() {}, speak() {}, hush() {}, chuckle() {}, elves: { summon() {} } }
+  const snd: any = { ctx, get now() { return clock / 1000 }, level: 0, loud: 0, foley() {}, till: 0, songs: 0, get singing() { return clock < snd.till }, learn: async () => null, show: async (file: string, ok: () => boolean) => { if (!ok()) return false; snd.songs++; snd.file = file; snd.till = clock + (file === 'elves' ? 9500 : file === 'polka' ? 24000 : 2000); return true }, stopShow() { snd.till = 0 }, channel: () => { const who = ++channels, g = { who, off: false, gain: { setValueAtTime() {}, linearRampToValueAtTime() { g.off = true; for (const p of playing) if (p.who === who) p.to = Math.min(p.to, clock / 1000) } }, disconnect() {} }; return g }, piece: (f: Float32Array, at: number, to: any) => { playing.push({ from: at, to: at + f.length / RATE, who: to.who }); return { stop() {}, onended: null } } }
+  const actor: any = { mode: '', mood: '', stop() {}, play() {}, speak() {}, hush() {}, chuckle() {}, endShow() {}, elves: { summon() {} } }
   const t: any = new Talk(actor, snd, { see: () => stills.shift(), words() {}, name() {}, ended: (w) => ended.push(w), hearing: (ok) => heardOk.push(ok), timing() {} })
   if (o.takes !== false) t.load([take('ho1', 'Ho ho ho!', 1), take('hm1', 'Hmmm!', 0.8), take('snow', 'Oh my jingle bells! The snow is so loud!', 1.5), take('bye', 'Merry Christmas! Bye bye!', 1.5)])
   t.prepare({ token: 'tok', minutes: 20, ears: null, hello: 'hello-token' }); return t
@@ -150,4 +150,22 @@ test('a stray word does not interrupt him, "stop" does', async () => {
 test('two words about him, half drowned by his own voice, are answered when he has finished', async () => {
   const t = await started(); plan = () => ({ lines: line('Ho ho, I heard you and that sounds wonderful to me!', 4) }); t.final('tell a story'); await run(t, 1.5); assert.equal(t.speaking, true); plan = () => ({ lines: line('They are munching carrots!') })
   t.final('Wonderful'); assert.equal(t.pending, '', 'his own word'); t.final('Reindeer doing'); assert.equal(t.speaking, true); await run(t, 6); assert.equal(said().at(-1), 'Reindeer doing'); t.hangUp()
+})
+const ask = (text: string, cue: string): any => ({ lines: [{ t: 'seg', i: 0, text, cues: [{ name: cue, at: text.length }] }, ...line('', 1.5).slice(1)] })
+test('the noisy box quacks once he has finished, and the duck is not taken for her', async () => {
+  const t = await started(), s = t.snd; plan = () => ask('Shh, listen! Who is in my noisy box?', 'duck'); t.final('play a game'); await run(t, 1); assert.equal(s.songs, 0); await run(t, 1); assert.deepEqual([s.songs, s.file], [1, 'duck'])
+  asked = []; t.final('quack quack quack'); await run(t, 2.2); assert.equal(s.singing, false); t.final('Quack.'); await run(t, 0.6); assert.deepEqual(said(), [], 'that was the duck')
+  plan = () => ({ lines: line('It was a duck!') }); t.ears.voiced = 0.8; t.final('quack quack'); await run(t, 1); assert.deepEqual(said(), ['quack quack'], 'and that is her'); t.hangUp()
+})
+test('when the dance is over he cheers, whatever was shouted during it', async () => {
+  const t = await started(), s = t.snd; plan = () => ask('When the music stops, freeze!', 'freeze_dance'); t.final('dance'); await run(t, 3); assert.equal(s.file, 'polka'); assert.ok(s.singing)
+  asked = []; plan = () => ({ lines: line('Hooray for everybody!') }); t.final('wheee look at me'); await run(t, 5); assert.deepEqual(asked, []); await run(t, 20); assert.equal(asked.length, 1); assert.deepEqual(said().length, 1); assert.match(said()[0], /dance has just finished/); t.hangUp()
+})
+test('Santa stops the dance for whoever needs him', async () => {
+  const t = await started(); plan = () => ask('When the music stops, freeze!', 'freeze_dance'); t.final('dance'); await run(t, 4); assert.ok(t.snd.singing); asked = []; plan = () => ({ lines: line('Uh oh!') }); t.final('I bumped my head'); await run(t, 0.5); assert.deepEqual(said(), ['I bumped my head']); assert.equal(t.snd.singing, false); await run(t, 3); assert.equal(asked.length, 1); t.hangUp()
+})
+test('"Santa says" goes on by itself, but not for ever', async () => {
+  const t = await started(); plan = () => ask('Santa says clap your hands!', 'clap'); t.final('santa says'); await run(t, 2.5); asked = []; await run(t, 4); assert.deepEqual(said(), []); await run(t, 3); assert.deepEqual(said(), ['quiet'])
+  await run(t, 110); const n = said().length; assert.ok(n >= 8 && n <= 14, `${n} turns in two minutes of nobody answering`)
+  plan = () => ({ lines: line('Hooray for everybody!') }); t.final('all done'); await run(t, 2); asked = []; await run(t, 6); assert.deepEqual(said(), [], 'and it ends when he ends it'); t.hangUp()
 })
