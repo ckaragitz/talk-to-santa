@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { claude, interrupt, left, reply, startCall, tidy } from './brain.ts'
 import { tender } from './tender.ts'
-import { codeMatches, codeReady, config, limited, sign, verify } from './config.ts'
+import { codeMatches, codeReady, config, forgive, limited, sign, verify } from './config.ts'
 import { opening, plain, readChild, turn, type Heard } from './context.ts'
 import { earsToken, JOLLY, jollyTakes, speak, voiceId, type Chunk } from './voice.ts'
 
@@ -34,6 +34,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
     // a device that has been let in before is never locked out by strangers guessing elsewhere, but it still needs the code
     if (limited('enter:' + ip(r), 8, 600) || limited('enter-day:' + ip(r), 40, 86_400) || (!holds(r, KNOWN, 'known') && limited('enter:*', 100, 3600, true))) return fail(429, 'slow_down')
     const { code } = await body(r, 2000); if (!codeMatches(code)) { limited('enter:*', 100, 3600); await new Promise((q) => setTimeout(q, 400)); return fail(401, 'wrong_code') }
+    forgive('enter:' + ip(r)); forgive('enter-day:' + ip(r)) // a whole family behind one address may open the same link
     return json({ open: true }, 200, [['set-cookie', visit()], ['set-cookie', `${KNOWN}=${sign('known', {}, DAYS * 86400)}; Max-Age=${DAYS * 86400}${flags()}`]])
   },
 

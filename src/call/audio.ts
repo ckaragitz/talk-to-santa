@@ -1,8 +1,9 @@
 import { visemes, type Mouth, type Timing } from '../santa/visemes.ts'
 import { pcm, type Cue, type Take } from './net.ts'
+import { BEAT, DANCE, halts } from './shows.ts'
 
 const RATE = 24000
-export type Foley = 'shake' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check' | 'snuffle' | 'shimmer'
+export type Foley = 'stomp' | 'shake' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check' | 'snuffle' | 'shimmer'
 
 /** Small sounds from his desk, brought up to where a phone speaker can be heard over a room. */
 const LOUD: Partial<Record<Foley, number>> = { sip: 5, munch: 3, ribbon: 5, paper: 3.5, check: 3, shimmer: 2.4, snuffle: 3.5 }
@@ -42,6 +43,7 @@ export class Sound {
     else if (n === 'paper') { this.noise(t, 0.26, 0.10, 3200, 0.8, 1800); this.noise(t + 0.12, 0.2, 0.06, 4600, 1) }
     // Rudolph: the bells on his collar, and two soft puffs through a big nose
     else if (n === 'snuffle') { if (!this.jingle(0.45, 0.5)) this.clink(t, 0.05); for (const [at, d, v] of [[0.95, 0.16, 0.10], [1.22, 0.13, 0.08], [1.46, 0.34, 0.13]]) { this.noise(t + at, d, v, 620, 1.1, 340); this.noise(t + at, d, v * 0.4, 1500, 0.9, 900) } }
+    else if (n === 'stomp') { this.tone(150, t, 0.16, 0.5); this.tone(92, t, 0.2, 0.5); this.noise(t, 0.09, 0.3, 420, 0.8, 180) }
     else if (n === 'shimmer') for (let i = 0; i < 18; i++) { const at = t + i * 0.075 + r() * 0.03, f = 523.25 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + (i < 10 ? Math.floor(i / 5) : Math.floor((19 - i) / 5)) + 1); this.tone(f, at, 1.1, 0.032); this.tone(f * 2.76, at, 0.3, 0.008) }
     else { this.noise(t, 0.09, 0.09, 3800, 2, 2600); this.noise(t + 0.1, 0.16, 0.12, 3000, 2, 5200); this.tone(1568, t + 0.24, 0.5, 0.05); this.tone(2093, t + 0.32, 0.6, 0.05) }
   }
@@ -55,16 +57,31 @@ export class Sound {
     const b = this.strap; if (!b) return false; const c = this.ctx, t = c.currentTime + 0.01, s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.setValueAtTime(v, t); if (secs < b.duration) { g.gain.setValueAtTime(v, t + secs * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + secs) }
     s.connect(g).connect(this.out); s.start(t); s.stop(t + Math.min(secs, b.duration)); this.ringsTill = Math.max(this.ringsTill, t + secs); return true
   }
-  /** The elves' choir: a real recording (tools/assets/elves.py), fetched ahead of the call. */
-  private song: Promise<AudioBuffer | null> | null = null; private choir: { gain: GainNode; src: AudioBufferSourceNode; until: number } | null = null
-  learn() { return (this.song ??= fetch('/assets/sounds/elves.mp3').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => this.ctx.decodeAudioData(b)).catch(() => { this.song = null; return null })) }
-  get singing() { return !!this.choir && this.ctx.currentTime < this.choir.until }
-  /** True once it is really playing. Never quieter because the microphone hears something: that would mostly be the song itself. */
-  async carol(wanted: () => boolean = () => true) {
-    const b = await this.learn(); if (!b || !wanted()) return false; if (this.singing) return true
-    const c = this.ctx, gain = c.createGain(), src = c.createBufferSource(), t = c.currentTime + 0.03; src.buffer = b; src.connect(gain).connect(this.out); src.start(t); this.choir = { gain, src, until: t + b.duration - 0.5 }; return true
+  /** Recordings that have the stage to themselves (see shows.ts; made by tools/assets/elves.py and zoo.py), fetched ahead of time. */
+  private reels = new Map<string, Promise<AudioBuffer | null>>(); private act: { gain: GainNode; src: AudioBufferSourceNode[]; from: number; until: number; halts: [number, number][] } | null = null
+  learn(file = 'elves') {
+    let p = this.reels.get(file)
+    if (!p) this.reels.set(file, (p = fetch(`/assets/sounds/${file}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => this.ctx.decodeAudioData(b)).catch(() => { this.reels.delete(file); return null })))
+    return p
   }
-  stopCarol() { const k = this.choir; this.choir = null; if (!k) return; const t = this.ctx.currentTime; k.gain.gain.cancelScheduledValues(t); k.gain.gain.setTargetAtTime(0, t, 0.09); setTimeout(() => { try { k.src.stop() } catch { /* already over */ } k.gain.disconnect() }, 600) }
+  get singing() { return !!this.act && this.ctx.currentTime < this.act.until }
+  /** The dance music has stopped: everybody stands still. */
+  get frozen() { const t = this.now; return !!this.act?.halts.some(([a, b]) => t >= a && t < b) }
+  /** How many beats have been danced. The music's own clock, so that feet and tune never drift apart. */
+  get beat() { const k = this.act, t = this.now; return k?.halts.length ? Math.max(0, k.halts.reduce((s, [a, b]) => s - Math.min(b - a, Math.max(0, t - a)), t - k.from) - 0.03) / BEAT : 0 }
+  /** True once it is really playing. Never quieter because the microphone hears something: that would mostly be the song itself. */
+  async show(file: string, wanted: () => boolean = () => true) {
+    const b = await this.learn(file); if (!b || !wanted()) return false; if (this.singing) return true
+    const c = this.ctx, gain = c.createGain(), t = c.currentTime + 0.03, dance = file === 'polka', src: AudioBufferSourceNode[] = [], still = dance ? halts() : [], part = (from: number, to: number, at: number) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.setValueAtTime(1, at + to - from - 0.03); g.gain.linearRampToValueAtTime(0, at + to - from); s.connect(g).connect(gain); s.start(at, from, to - from); src.push(s) }
+    gain.connect(this.out); let until = t + b.duration - (file === 'elves' ? 0.5 : 0.05)
+    if (dance) {
+      DANCE.forEach(([from, to], i) => { const at = t + (i ? still[i - 1][1] : 0); part(from, Math.min(to, b.duration), at); until = at + Math.min(to, b.duration) - from })
+      // ice: three glassy notes when the music stops
+      for (const [a] of still) [2637, 3520, 5274].forEach((f, i) => this.tone(f, t + a + i * 0.06, 1.3, 0.05, 'sine', gain))
+    } else part(0, b.duration, t)
+    this.act = { gain, src, from: t, until, halts: still.map(([x, y]) => [t + x, t + y]) }; return true
+  }
+  stopShow() { const k = this.act; this.act = null; if (!k) return; const t = this.ctx.currentTime; k.gain.gain.cancelScheduledValues(t); k.gain.gain.setTargetAtTime(0, t, 0.09); setTimeout(() => { for (const s of k.src) try { s.stop() } catch { /* already over */ } k.gain.disconnect() }, 600) }
   /** "Jingle Bells" on a little music box, round and round until someone answers. */
   ring() {
     const notes: [number, number][] = [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4]], beat = 0.21; let at = this.ctx.currentTime + 0.05; const id = ++this.ringing, bell = (this.bell = this.ctx.createGain()); bell.gain.value = 0.5; bell.connect(this.out)

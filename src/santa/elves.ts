@@ -92,7 +92,7 @@ void main() {
   if (s < smoothstep(.62, 1.05, e) * .62 + smoothstep(.82, 1., vL.y) * .40) discard;                                   // ragged, hair-thin edges
   vec3 T = normalize(vT + .16 * (f - .5) * cross(vT, vN)), N = normalize(vN), V = normalize(cameraPosition - vP), alb = uHair * (.62 + .55 * f) * (.80 + .4 * vL.z); float ao = mix(.30, 1., smoothstep(0., .4, vL.y)) * (1. - .35 * e);
   vec3 c = alb * irradiance(N) * ao * 1.2;
-  #define HL(L, C, k) { float d = dot(T, L), wr = clamp((dot(N, L) + .4) / 1.4, 0., 1.); vec3 h = normalize(L + V); float a = dot(normalize(T + N * .12), h), b = dot(normalize(T - N * .18), h); c += C * k * wr * (alb * (.35 + .65 * sqrt(max(1. - d * d, 0.))) + .10 * pow(max(1. - a * a, 0.), 70.) + (uHair + .05) * .35 * pow(max(1. - b * b, 0.), 18.)); }
+  #define HL(L, C, k) { float d = dot(T, L), wr = clamp((dot(N, L) + .4) / 1.4, 0., 1.); vec3 h = normalize(L + V); float a = dot(normalize(T + N * .12), h), b = dot(normalize(T - N * .18), h); c += C * k * wr * (alb * (.35 + .65 * sqrt(max(1. - d * d, 0.))) + .10 * powr(max(1. - a * a, 0.), 70.) + (uHair + .05) * .35 * powr(max(1. - b * b, 0.), 18.)); }
   HL(uKeyDir, uKeyCol, ao) HL(uFillDir, uFillCol, ao) HL(uFireDir, uFireCol, ao * .7) HL(uLampDir, uLampCol, ao * .7)
   gl_FragColor = vec4(c, 1.);
 }`
@@ -150,6 +150,20 @@ export class Elves {
       })
     }
   }
+  /** Two of them dance beside him: they hop on the beat, swing about, and throw an arm up in turn. */
+  dance() {
+    this.rudolph.leave(); for (const b of this.bits) b.elf.root.visible = false; this.bits = []; const beat = 60 / 132
+    for (const side of [-1, 1]) {
+      const z = -24, up0 = this.narrow ? 38 : 0, x = side * Math.min(76, this.edge(z) - (this.narrow ? 26.5 : 31)), size = this.narrow ? 0.75 : 1, dur = 60
+      this.add(dur, (t, e) => {
+        const up = ease(clamp(t / 0.5)) * ease(clamp((dur - t) / 0.4)), b = t / beat, hop = Math.abs(Math.sin(b * Math.PI)), sway = Math.sin(b * Math.PI / 2) * side, bar = Math.floor(b / 4) % 4
+        e.root.scale.setScalar(size); e.root.position.set(x + sway * 3 * up, -122 + up * (45 + up0) + hop * 3.4 * up, z); e.root.rotation.set(0, -side * 0.16 + (bar === 3 ? 0.5 * Math.sin(b * Math.PI) : 0.18 * sway), sway * 0.12)
+        e.pose({ run: b / 2, amt: 0.35, wave: bar % 2 ? clamp(0.5 + 0.5 * sway * side * 2) : 0, carry: false, look: sway * 0.2, t, nod: 0.12 * Math.sin(b * Math.PI * 2), sing: 0.35 * hop })
+      })
+    }
+  }
+  /** Whatever they were singing or dancing is over: down they go. */
+  rest() { for (const b of this.bits) b.t = Math.max(b.t, b.dur - 0.4) }
   /** Called when Santa mentions or summons them. */
   summon() { if (this.rudolph.here) return; this.onJingle?.(); const r = Math.random(); if (r < 0.4) this.chase(); else if (r < 0.75) { this.peek(); if (Math.random() < 0.5) this.dash() } else this.dash() }
 

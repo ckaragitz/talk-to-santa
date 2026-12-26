@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { HandPose } from './body.ts'
 import { Elves } from './elves.ts'
-import { aim, GRIPS, pinch, rot, type Grip, type Side } from './grips.ts'
+import { aim, GRIPS, press, rot, type Grip, type Side } from './grips.ts'
 import { DESK_Y, Props, type PropName } from './props.ts'
 import type { Santa } from './santa.ts'
 import { sample, type Mouth, type Shape } from './visemes.ts'
@@ -19,7 +19,7 @@ const POSE = {
   cheek: { p: [14.2, -12.5, 13], d: [-0.12, 0.98, -0.1], n: [-0.86, -0.1, -0.48], c: 'flat' }, lips: { p: [6.4, -17.5, 21.5], d: [-0.42, 0.88, -0.2], n: [-0.72, -0.2, -0.65], c: 'point' }, kiss: { p: [8.5, -15, 21.5], d: [-0.8, 0.52, -0.3], n: [-0.25, 0.2, -0.95], c: 'flat' }, kissOut: { p: [15, -19, 38], d: [-0.12, 0.55, 0.83], n: [-0.1, 0.83, -0.55], c: 'open' },
   eyes: { p: [8.4, -9, 18.5], d: [-0.42, 0.9, -0.08], n: [-0.12, 0, -1], c: 'flat' }, beard: { p: [9.5, -19.5, 23.5], d: [-0.72, 0.62, -0.15], n: [-0.3, 0.1, -0.95], c: 'soft' }, clapA: { p: [13.5, -29, 30], d: [-0.05, 0.72, 0.68], n: [-1, -0.05, 0.02], c: 'flat' }, clapB: { p: [3.4, -28, 32], d: [-0.18, 0.55, 0.8], n: [-0.98, -0.1, -0.12], c: 'flat' },
   thumb: { p: [17, -22, 33], d: [-0.62, 0.05, 0.78], n: [-0.78, 0, -0.62], c: 'thumb' }, chat1: { p: [21, -34, 31], d: [-0.22, 0.28, 0.93], n: [-0.55, 0.82, 0.1], c: 'open', sp: 0.4 }, chat2: { p: [17, -30, 34], d: [-0.38, 0.38, 0.84], n: [-0.78, 0.4, -0.4], c: 'soft', sp: 0.3 }, chat3: { p: [25, -31, 29], d: [0.1, 0.35, 0.92], n: [-0.35, 0.93, -0.1], c: 'open', sp: 0.5 },
-  hush: { p: [4.6, -16.6, 21.6], d: [-0.24, 0.95, -0.16], n: [-0.95, -0.28, 0.05], c: 'point' }, spec: { p: [13.8, -4.8, 18.8], d: [-0.62, 0.74, -0.22], n: [-0.55, -0.35, -0.75], c: 'pinch' }, hatTip: { p: [16.5, 4.2, 15], d: [-0.5, 0.82, -0.25], n: [-0.78, -0.5, -0.3], c: 'pinch' }, ear: { p: [18.5, -7, 6], d: [-0.2, 0.96, 0.12], n: [-0.2, 0, 0.98], c: 'flat' }, stretch: { p: [29, -8, 17], d: [0.3, 0.95, 0], n: [-0.6, 0.1, 0.8], c: 'fist' },
+  hush: { p: [4.6, -16.6, 21.6], d: [-0.24, 0.95, -0.16], n: [-0.95, -0.28, 0.05], c: 'point' }, spec: { p: [13.8, -4.8, 18.8], d: [-0.62, 0.74, -0.22], n: [-0.55, -0.35, -0.75], c: 'pinch' }, hatTip: { p: [16.5, 4.2, 15], d: [-0.5, 0.82, -0.25], n: [-0.78, -0.5, -0.3], c: 'pinch' }, ear: { p: [18.5, -7, 6], d: [-0.2, 0.96, 0.12], n: [-0.2, 0, 0.98], c: 'flat' }, nose: { p: [8.3, -12.3, 24.4], d: [-0.36, 0.9, -0.24], n: [-0.9, -0.36, -0.1], c: 'point' }, high: { p: [25, -3.5, 19], d: [0.1, 0.98, 0.16], n: [-0.2, -0.12, 0.97], c: 'open', sp: 1 }, wing: { p: [30, -22, 18], d: [0.92, 0.16, 0.34], n: [0.1, -0.98, 0.12], c: 'open', sp: 0.5 }, pound: { p: [17, -33, 31], d: [-0.35, 0.05, 0.93], n: [-0.1, -0.99, 0], c: 'fist' }, stretch: { p: [29, -8, 17], d: [0.3, 0.95, 0], n: [-0.6, 0.1, 0.8], c: 'fist' },
 } satisfies Record<string, P>
 type PoseName = keyof typeof POSE
 
@@ -46,8 +46,14 @@ const laughAt = (a: number, b: number) => (t: number, c: Performance) => { if (t
 
 /** The quill's nib rides on the paper: down the names, then along her check mark. */
 const nib = (P: THREE.Vector3, Q: THREE.Quaternion, c: Performance) => {
-  const L = c.carried('list')!, lift = c.checkK > 0 && c.checkK < 1 ? 0 : 1.6, p = c.props.checkPoint(c.checkK); p.y += -1.5 * Math.sin(c.scan * Math.PI) * (c.checkK ? 0 : 1); p.z += lift; P.copy(p.applyQuaternion(L.Q).add(L.P)); Q.copy(aim([0.86, 0.12, -0.5], [0.46, 0.1, 0.88]))
+  const L = c.carried('list')!, lift = c.checkK > 0 && c.checkK < 1 ? 0 : 1.6, p = c.props.checkPoint(c.checkK); p.y += -1.5 * Math.sin(c.scan * Math.PI) * (c.checkK ? 0 : 1); p.z += lift; P.copy(p.applyQuaternion(L.Q).add(L.P)); Q.copy(aim([0.663, -0.643, -0.383], [0, 0, 1]))
 }
+
+/** Trying very hard not to laugh. */
+const FROZEN: Shape = { eyeWide: 0.7, browInnerUp: 0.6, browOuterUp: 0.95, cheekPuff: 0.7, mouthPress: 0.45, mouthPucker: 0.35, mouthSmile: 0.3, cheekSquint: 0.15 }
+const TURN = Math.PI * 2
+/** How lovely each scene is in a photo; everything else is so-so. */
+const PHOTO: Record<string, number> = { wave: 1, snow: 1, thumbs_up: 0.9, reach: 0.9, big_laugh: 0.9, laugh: 0.85, teddy: 0.85, bells: 0.8, carol: 0.8, dance: 0.8, clap: 0.75, cocoa: 0.7, candy_cane: 0.7, freeze_dance: 0.7, book: 0.6, peekaboo: 0.05, cookie: 0.1, yawn: 0.05, think: 0.2, nose: 0.3 }
 
 const CLIPS: Record<string, Clip> = {
   wave: { dur: 2.5, keys: [{ t: 0, R: 'wave', face: MOODS.excited, head: [0, 0, 0.1] }, { t: 2.0, R: 'desk' }], live: (t, c) => { if (t > 0.25 && t < 2.1) c.wiggle('Right', 0.42 * sin((t - 0.25) * 10.5)) } },
@@ -75,6 +81,21 @@ const CLIPS: Record<string, Clip> = {
   dance: { dur: 4.4, keys: [{ t: 0, L: 'jig', R: 'jig', face: MOODS.excited }, { t: 3.9, L: 'desk', R: 'desk' }], live: (t, c) => { const k = sm(t, 0, 0.3) * (1 - sm(t, 3.8, 4.3)), w = t * 7.2; c.twist = 0.10 * sin(w) * k; c.nodZ = 0.13 * sin(w + 0.4) * k; c.bob = 0.9 * Math.abs(sin(w)) * k; c.wiggle('Left', 0.3 * sin(w * 2) * k); c.wiggle('Right', 0.3 * sin(w * 2) * k); c.nudge('Left', [0, 5 * sin(w) * k, 3 * sin(w * 0.5)]); c.nudge('Right', [0, -5 * sin(w) * k, 3 * sin(w * 0.5)]) } },
   // the elves sing: he sways along, two beats to each side (212 beats a minute, as in tools/assets/elves.py)
   carol: { dur: 9.6, keys: [{ t: 0, do: (c) => c.elves.sing(9.4), L: 'jig', R: 'jig', face: MOODS.excited }, { t: 2.3, head: [0, 0.3, 0.03], do: (c) => c.look(0.4, 0, 1.1) }, { t: 3.6, head: [0, -0.3, -0.03], do: (c) => c.look(-0.4, 0, 1.1) }, { t: 4.9, head: [0, 0, 0], face: MOODS.happy }, { t: 9.0, L: 'desk', R: 'desk', face: MOODS.excited }], live: (t, c) => { const k = sm(t, 0, 0.5) * (1 - sm(t, 8.8, 9.4)), w = (t - 0.12) * 5.55; c.twist = 0.07 * sin(w) * k; c.nodZ = 0.10 * sin(w + 0.3) * k; c.bob = 0.6 * Math.abs(sin(w)) * k; c.nudge('Left', [0, 3.5 * sin(w) * k, 2 * sin(w * 0.5)]); c.nudge('Right', [0, -3.5 * sin(w) * k, 2 * sin(w * 0.5)]) } },
+  // freeze dance: he keeps to the beat of the recording, two bars of one move and then the next. When the music stops, all of him does (see "frozen")
+  freeze_dance: { dur: 60, close: 0, keys: [{ t: 0, face: MOODS.excited, do: (c) => c.elves.dance() }], live: (t, c) => {
+    const b = c.tune, bar = Math.floor(b / 4), k = sm(t, 0, 0.4), hop = Math.abs(sin(b * Math.PI)), s = sin(b * Math.PI / 2), m = [0, 0, 1, 2, 2, 1, 3, 3, 1, 2, 2, 2][Math.min(bar, 11)]
+    if (m === 0) { c.arms('jig'); c.nudge('Left', [0, 6 * s, 2 * s]); c.nudge('Right', [0, -6 * s, -2 * s]); c.wiggle('Left', 0.25 * sin(b * TURN)); c.wiggle('Right', 0.25 * sin(b * TURN)) }
+    else if (m === 1) { c.arms('clapA'); const q = (0.5 + 0.5 * Math.cos(b * TURN)) ** 1.5; c.nudge('Left', [-9.6 * q, 0, 0]); c.nudge('Right', [9.6 * q, 0, 0]) }
+    else if (m === 2) { c.arms('high'); c.nudge('Left', [Math.max(-1, 3 * s), 2.5 * s, 0]); c.nudge('Right', [Math.min(1, 3 * s), -2.5 * s, 0]); c.wiggle('Left', -0.26 * s); c.wiggle('Right', -0.26 * s) }
+    else { c.arms('wing'); c.nudge('Left', [0, 7 * s, 0]); c.nudge('Right', [0, -7 * s, 0]) }
+    c.twist = (m === 3 ? 0.06 : 0.11) * s * k; c.nodZ = 0.12 * sin(b * Math.PI / 2 + 0.3) * k; c.nodX = 0.05 * Math.cos(b * TURN) * k; c.bob = 1.1 * hop * k; if (b > 37) c.laugh = Math.max(c.laugh, sm(b, 37, 38) * 0.8) } },
+  // something under the desk is making a noise: a hand behind his ear, and an elf who wants to know too
+  hark: { dur: 3.4, keys: [{ t: 0, R: 'ear', face: MOODS.surprised, head: [0.06, 0.2, 0.12], lean: 0.09, do: (c) => { c.look(0.3, -0.36, 1.1); c.elves.peek() } }, { t: 1.2, face: MOODS.curious, head: [0.03, 0.05, 0.14] }, { t: 2.6, R: 'desk', lean: 0, head: [0, 0, 0.04], face: MOODS.excited }] },
+  // Santa says…
+  nose: { dur: 3.0, keys: [{ t: 0, R: 'nose', face: { ...MOODS.happy, eyeWide: 0.2, browOuterUp: 0.7 }, head: [0.05, 0, 0.05] }, { t: 2.0, face: MOODS.laughing }, { t: 2.4, R: 'desk' }], live: (t, c) => { c.nudge('Right', [0, 0, 1.1 * (1 - sm(t, 0.35, 0.6)) + 0.7 * Math.max(0, sin((t - 0.7) * 8)) * sm(t, 0.7, 0.8) * (1 - sm(t, 1.9, 2.1))]) } },
+  reach: { dur: 3.2, close: 0.1, keys: [{ t: 0, L: 'high', R: 'high', face: MOODS.excited, head: [-0.14, 0, 0], do: (c) => c.look(0, 0.36, 1.6) }, { t: 1.9, head: [0, 0, 0], face: MOODS.happy }, { t: 2.6, L: 'desk', R: 'desk' }], live: (t, c) => { const k = sm(t, 0.3, 0.8) * (1 - sm(t, 2.3, 2.6)), a = 2.6 * sin(t * 6) * k; c.nudge('Left', [0, 3 * k + a, 0]); c.nudge('Right', [0, 3 * k - a, 0]); c.wiggle('Left', 0.12 * sin(t * 9) * k); c.wiggle('Right', 0.12 * sin(t * 9) * k); c.bob = 1.2 * k } },
+  stomp: { dur: 3.0, close: 0.2, keys: [{ t: 0, L: 'pound', R: 'pound', face: MOODS.excited }, ...[0.5, 0.95, 1.4, 1.85].map((t) => ({ t, do: (c: Performance) => c.onSound?.('stomp') })), { t: 2.3, L: 'desk', R: 'desk', face: MOODS.laughing }], live: (t, c) => { if (t > 0.28 && t < 2.1) { const q = (t - 0.5) / 0.45, side = Math.round(q) % 2 ? -1 : 1, up = Math.abs(sin(q * Math.PI)); c.twist = 0.05 * side * up; c.nodZ = 0.09 * side * up; c.bob = 1.8 * up; c.nudge('Left', [0, 5 * up, 0]); c.nudge('Right', [0, 5 * up, 0]) } } },
+  fly: { dur: 3.8, close: 0, keys: [{ t: 0, L: 'wing', R: 'wing', face: MOODS.excited, lean: 0.08, head: [-0.06, 0, 0] }, { t: 3.2, L: 'desk', R: 'desk', lean: 0, head: [0, 0, 0], face: MOODS.happy }], live: (t, c) => { const k = sm(t, 0.2, 0.6) * (1 - sm(t, 2.9, 3.3)), w = sin((t - 0.3) * 3.6); c.twist = 0.13 * w * k; c.nodZ = -0.13 * w * k; c.nudge('Left', [0, 9 * w * k, 0]); c.nudge('Right', [0, -9 * w * k, 0]); c.bob = 0.9 * sin(t * 7) * k } },
   look_around: { dur: 2.8, keys: [{ t: 0, head: [0, -0.36, 0.05], face: MOODS.curious, do: (c) => c.look(-0.5, 0.02, 1.0) }, { t: 1.3, head: [0, 0, 0], face: MOODS.happy }] },
   elf: { dur: 2.8, keys: [{ t: 0, do: (c) => c.elves.summon(), face: MOODS.surprised }, { t: 0.35, head: [0, 0.36, 0.04], face: MOODS.excited, do: (c) => c.look(0.45, 0, 1.0) }, { t: 1.6, head: [0, 0, 0], face: MOODS.happy }] },
 
@@ -96,11 +117,11 @@ const CLIPS: Record<string, Clip> = {
 
   wrap: { dur: 10.2, close: 0, props: ['gift'], keys: [
     { t: 0, reach: [['Left', 'gift', 0.7], ['Right', 'gift', 0.7]], head: [0.14, 0, 0], face: { ...MOODS.happy, browInnerUp: 0.5, browOuterUp: 0.55 }, lean: 0.09, do: (c) => { c.look(0, -0.34, 7); c.props.setWrap(0.001) } },
-    { t: 0.8, take: ['gift'], to: { gift: { home: true, w: 9 } } }, { t: 1.5, drop: ['gift'], free: ['Left', 'Right'] },
-    { t: 1.75, reach: [['Left', '@ribbon', 0.45], ['Right', '@ribbon', 0.45]], do: (c) => c.onSound?.('ribbon') }, { t: 2.7, head: [-0.02, 0, 0.06], face: { ...MOODS.excited, browOuterUp: 0.7 }, lean: 0.03, do: (c) => c.look(0, 0, 1.0) }, { t: 3.7, head: [0.14, 0, 0], face: { ...MOODS.happy, browInnerUp: 0.5, browOuterUp: 0.55 }, lean: 0.09, do: (c) => c.look(0, -0.34, 1.6) }, { t: 5.3, head: [0.12, 0, 0.08], face: MOODS.happy, do: (c) => c.onSound?.('ribbon') }, { t: 6.4, free: ['Left', 'Right'] },
+    { t: 0.8, take: ['gift'], to: { gift: { home: true, w: 9 } } }, { t: 1.4, drop: ['gift'], free: ['Left', 'Right'] },
+    { t: 1.65, reach: [['Left', '@ribbon', 0.6], ['Right', '@ribbon', 0.6]], do: (c) => c.onSound?.('ribbon') }, { t: 2.7, head: [-0.02, 0, 0.06], face: { ...MOODS.excited, browOuterUp: 0.7 }, lean: 0.03, do: (c) => c.look(0, 0, 1.0) }, { t: 3.7, head: [0.14, 0, 0], face: { ...MOODS.happy, browInnerUp: 0.5, browOuterUp: 0.55 }, lean: 0.09, do: (c) => c.look(0, -0.34, 1.6) }, { t: 5.3, head: [0.12, 0, 0.08], face: MOODS.happy, do: (c) => c.onSound?.('ribbon') }, { t: 6.4, free: ['Left', 'Right'] },
     { t: 6.6, reach: [['Left', 'gift', 0.55], ['Right', 'gift', 0.55]] }, { t: 7.25, take: ['gift'], to: { gift: { p: [0, -36, 39], q: rot(0.12, 0), w: 6 } }, face: MOODS.excited, head: [-0.03, 0, 0], lean: 0.02, do: (c) => c.look(0, 0, 0) }, { t: 8.7, to: { gift: { home: true, w: 7 } }, face: MOODS.proud, head: [0.2, 0, 0], lean: 0.1 }, { t: 9.6, drop: ['gift'], free: ['Left', 'Right'], lean: 0, head: [0, 0, 0] }],
     live: (t, c) => {
-      const up = sm(t, 2.3, 4.2), pull = sm(t, 4.4, 5.3), bow = sm(t, 4.7, 5.9); c.ribbonK = up; c.ribbonPull = pull; if (t > 1.7) c.props.setWrap(Math.max(0.12, up), bow)
+      const up = 0.36 + 0.64 * sm(t, 2.3, 4.2), pull = sm(t, 4.4, 5.3), bow = sm(t, 4.7, 5.9); c.ribbonK = up; c.ribbonPull = pull; if (t > 1.1) c.props.setWrap(up, bow)          // the ribbon is already round the sides when his hands come away
       if (t > 4.3 && t < 6.45) c.props.setTails([c.ribbonAt(-1), c.ribbonAt(1)]); else c.props.setTails(null)
       if (t > 7.6 && t < 8.7) c.sway('gift', 0.16 * sin((t - 7.6) * 5.7))
     }, end: (c) => { c.props.setWrap(1); c.props.setTails(null) } },
@@ -112,7 +133,7 @@ const CLIPS: Record<string, Clip> = {
 
   teddy: { dur: 6.6, close: 0.15, props: ['teddy'], keys: [
     { t: 0, reach: [['Left', 'teddy', 0.75]], head: [0.12, 0.34, 0], face: MOODS.happy, lean: 0.07, do: (c) => c.look(0.45, -0.3, 0.8) }, { t: 0.85, take: ['teddy'], to: { teddy: { p: [17, -33, 33], q: rot(0, -0.25), w: 6 } }, lean: 0, head: [0.05, 0.22, 0.12], face: MOODS.excited }, { t: 2.0, head: [0, 0.05, 0.12] }, { t: 4.7, to: { teddy: { home: true, w: 6 } }, head: [0.1, 0.28, 0], face: MOODS.happy, lean: 0.06 }, { t: 5.8, drop: ['teddy'], free: ['Left'], head: [0, 0, 0], lean: 0 }],
-    live: (t, c) => { const k = sm(t, 1.7, 2.0) * (1 - sm(t, 4.3, 4.6)); c.props.teddyWave(k * (2.35 + 0.42 * sin(t * 12))); c.sway('teddy', 0, 0.07 * sin(t * 6) * k, [0, 0.8 * Math.abs(sin(t * 6)) * k, 0]) }, end: (c) => c.props.teddyWave(0) },
+    live: (t, c) => { const k = sm(t, 1.7, 2.0) * (1 - sm(t, 4.3, 4.6)); c.props.teddyWave(k, k * 0.3 * sin(t * 12)); c.sway('teddy', 0, 0.07 * sin(t * 6) * k, [0, 0.8 * Math.abs(sin(t * 6)) * k, 0]) }, end: (c) => c.props.teddyWave(0) },
 
   list: { dur: 10.4, close: 0.1, props: ['list', 'quill'], keys: [
     { t: 0, reach: [['Left', 'list', 0.65]], head: [0.2, 0.22, 0], face: MOODS.proud, do: (c) => { c.look(0.35, -0.5, 0.8); c.props.setCheck(0); c.props.unroll(0) } }, { t: 0.72, take: ['list'], to: { list: { p: [22, -40, 27], q: rot(1.0), w: 10 } } }, { t: 1.0, to: { list: { p: [-2, -18.5, 35], q: rot(-0.10), w: 7 } }, head: [0.06, 0.05, 0], do: (c) => c.onSound?.('paper') },
@@ -120,16 +141,19 @@ const CLIPS: Record<string, Clip> = {
     { t: 6.1, to: { quill: { home: true, w: 7 } } }, { t: 7.1, drop: ['quill'], free: ['Right'], lean: 0 }, { t: 7.4, R: 'thumb', face: MOODS.proud }, { t: 8.7, R: 'desk' }, { t: 8.9, to: { list: { p: [22, -40, 27], q: rot(1.0), w: 8 } } }, { t: 9.35, to: { list: { home: true, w: 9 } } }, { t: 9.85, drop: ['list'], free: ['Left'], head: [0, 0, 0] }],
     live: (t, c) => { const o = sm(t, 1.35, 1.95), b = t > 1.9 && t < 2.8 ? 0.035 * sin((t - 1.9) * 16) * Math.exp(-(t - 1.9) * 4) : 0; c.props.unroll(o * (1 - sm(t, 8.5, 9.0)) + b); c.scan = clamp((t - 2.6) / 1.6, 0, 1); c.checkK = clamp((t - 4.7) / 0.55, 0, 1); c.props.setCheck(c.checkK); if (t > 2.4 && t < 5.5) c.look(-0.08 + 0.06 * sin(t * 5), -0.40, 0.1) }, end: (c) => c.props.unroll(0) },
 
-  book: { dur: 12.4, close: 0.1, props: ['book'], keys: [
-    { t: 0, reach: [['Right', 'bookTop', 0.75]], face: MOODS.happy, head: [0.14, -0.3, 0], lean: 0.06, do: (c) => { c.look(-0.45, -0.3, 0.9); c.props.drawBook(0) } }, { t: 0.85, take: ['book'], to: { book: { p: [-9, -33, 35], q: rot(-0.1), w: 6 } }, lean: 0, head: [0.12, -0.1, 0] }, { t: 1.35, reach: [['Left', 'bookEdge', 0.6]] }, { t: 2.0, free: ['Right'] }, { t: 2.5, reach: [['Right', 'book', 0.55]], to: { book: { p: [0, -33, 36], q: rot(-0.1), w: 6 } }, do: (c) => c.onSound?.('paper') },
-    { t: 3.2, head: [0.24, -0.07, 0], face: MOODS.gentle, do: (c) => c.look(-0.12, -0.42, 1.4) }, { t: 4.8, head: [0.0, 0, 0.06], face: MOODS.excited }, { t: 5.5, free: ['Left'], lean: 0.08, head: [0.2, 0.08, 0], do: (c) => c.look(0.12, -0.42, 1.8) }, { t: 5.85, reach: [['Left', '@page', 0.4]] }, { t: 6.4, do: (c) => c.onSound?.('paper') }, { t: 7.35, free: ['Left'] }, { t: 7.7, lean: 0, reach: [['Left', 'book', 0.5]], face: MOODS.surprised, head: [0, 0, 0] }, { t: 8.7, face: MOODS.happy }, { t: 9.7, free: ['Right'] }, { t: 10.1, reach: [['Right', 'bookTop', 0.5]] }, { t: 10.6, free: ['Left'] }, { t: 10.75, to: { book: { home: true, w: 5.5 } }, head: [0.1, -0.24, 0], lean: 0.05 }, { t: 11.8, drop: ['book'], free: ['Right'], head: [0, 0, 0], lean: 0 }],
-    live: (t, c) => { c.props.setBook(sm(t, 2.15, 3.0) * (1 - sm(t, 9.75, 10.3))); const p = sm(t, 6.35, 7.3); c.pageK = p; c.props.turnPage(p); if (p > 0.5 && c.page === 0) { c.page = 1; c.props.drawBook(1) } }, end: (c) => { c.props.setBook(0); c.props.turnPage(0); c.page = 0 } },
+  // he shows the cover, lowers it into his lap to open it, holds it up by both sides, and turns the page by its top corner
+  book: { dur: 12.6, close: 0.1, props: ['book'], keys: [
+    { t: 0, reach: [['Right', 'bookSpine', 0.7]], face: MOODS.happy, head: [0.16, -0.24, 0], lean: 0.07, do: (c) => c.look(-0.35, -0.45, 0.8) }, { t: 0.8, take: ['book'], to: { book: { p: [-8, -32, 35], q: rot(-0.1), w: 7 } }, lean: 0, head: [0.08, -0.08, 0], face: MOODS.excited }, { t: 1.35, reach: [['Left', 'bookShut', 0.6]] },
+    { t: 2.5, to: { book: { p: [0, -62, 32], q: rot(-1.1), w: 8 } }, head: [0.3, 0, 0], lean: 0.06, face: MOODS.happy, do: (c) => { c.look(0, -0.5, 1.1); c.onSound?.('paper') } }, { t: 3.15, reach: [['Right', 'book', 0.2], ['Left', 'book', 0.2]] }, { t: 3.4, to: { book: { p: [0, -33, 35], q: rot(-0.1), w: 7 } }, lean: 0 },
+    { t: 4.0, head: [0.24, -0.07, 0], face: MOODS.gentle, do: (c) => c.look(-0.12, -0.42, 1.3) }, { t: 5.4, head: [0.0, 0, 0.06], face: MOODS.excited }, { t: 6.1, free: ['Left'], lean: 0.08, head: [0.2, 0.08, 0], do: (c) => c.look(0.12, -0.42, 1.8) }, { t: 6.35, reach: [['Left', '@page', 0.55]] }, { t: 7.0, do: (c) => c.onSound?.('paper') }, { t: 7.36, free: ['Left'] }, { t: 8.2, lean: 0, reach: [['Left', 'book', 0.55]], face: MOODS.surprised, head: [0, 0, 0] }, { t: 9.2, face: MOODS.happy },
+    { t: 10.6, to: { book: { p: [0, -62, 32], q: rot(-1.1), w: 7 } }, head: [0.22, -0.06, 0], lean: 0.05 }, { t: 11.5, drop: ['book'], free: ['Left', 'Right'], head: [0, 0, 0], lean: 0 }],
+    live: (t, c) => { c.props.setBook(t > 3.15 && t < 11.4 ? 1 : 0); const p = 0.07 * sm(t, 6.45, 6.75) + 0.93 * sm(t, 6.95, 7.9); c.pageK = p; c.props.turnPage(p) }, end: (c) => { c.props.setBook(0); c.props.turnPage(0) } },
 
   candy_cane: { dur: 4.4, close: 0.25, props: ['cane'], keys: [{ t: 0, reach: [['Right', 'cane', 0.6]], head: [0.16, -0.24, 0], face: MOODS.happy, do: (c) => c.look(-0.35, -0.45, 0.6) }, { t: 0.7, take: ['cane'], to: { cane: { p: [-27, -36, 27], q: rot(0, 0, -0.9), w: 10 } } }, { t: 0.95, to: { cane: { p: [-19, -19, 32], q: rot(0, 0.2, 0.1), w: 7 } }, face: MOODS.excited, head: [0, -0.06, -0.08] }, { t: 3.1, to: { cane: { p: [-27, -36, 27], q: rot(0, 0, -0.9), w: 8 } }, head: [0, 0, 0], face: MOODS.happy }, { t: 3.5, to: { cane: { home: true, w: 9 } } }, { t: 3.95, drop: ['cane'], free: ['Right'] }], live: (t, c) => { if (t > 1.4 && t < 3.1) c.sway('cane', 0, 0.2 * sin((t - 1.4) * 7.4)) } },
 }
 export const GESTURES = Object.keys(CLIPS)
 export const MOOD_NAMES = Object.keys(MOODS) as Mood[]
-export type Sound = 'shake' | 'snuffle' | 'shimmer' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
+export type Sound = 'stomp' | 'shake' | 'snuffle' | 'shimmer' | 'bells' | 'sip' | 'munch' | 'ribbon' | 'paper' | 'check'
 
 /** Critically damped spring: smooth, no overshoot, safe to retarget at any moment. */
 class Spring { x = 0; v = 0; constructor(public w = 9, x = 0) { this.x = x } to(t: number, dt: number, w = this.w) { const e = Math.exp(-w * dt), d = this.x - t, c = (this.v + w * d) * dt; this.v = (this.v - w * c) * e; return (this.x = t + (d + c) * e) } }
@@ -184,8 +208,12 @@ export class Performance {
   /** live inputs, 0..1 */
   voice = 0
   childVoice = 0
-  laugh = 0; bob = 0; twist = 0; nodX = 0; nodY = 0; nodZ = 0; chew = 0; chewSide = 0; page = 0
+  laugh = 0; bob = 0; twist = 0; nodX = 0; nodY = 0; nodZ = 0; chew = 0; chewSide = 0
   /** scene parameters shared between clips, props and hands */
+  /** the dance music has stopped: he holds whatever pose he is in */
+  frozen = false
+  /** beats danced so far, from the recording itself */
+  tune = 0
   ribbonK = 0; ribbonPull = 0; pageK = 0; scan = 0; checkK = 0
   /** 0 wide .. 1 close; the phone reframes him smoothly, like Center Stage */
   close = 0.6
@@ -207,16 +235,17 @@ export class Performance {
   wiggle(s: 'Left' | 'Right', a: number) { (s === 'Left' ? this.L : this.R).tilt = a }
   nudge(s: 'Left' | 'Right', o: V3) { (s === 'Left' ? this.L : this.R).off = o }
   sway(n: PropName, y: number, z = 0, p: V3 = [0, 0, 0]) { const c = this.things.get(n); if (c) { c.swQ = [0, y, z]; c.swP = p } }
+  arms(l: PoseName, r = l) { this.L.goal = POSE[l]; this.R.goal = POSE[r] }
   carried(n: PropName) { return this.things.get(n) }
   private hand(s: Side) { return s === 'Left' ? this.L : this.R }
   /** World position of the loose ribbon end each hand is pulling. */
-  ribbonAt(side: number) { const g = this.props.items.gift.obj.matrix, p = this.props.ribbonPoint(side, this.ribbonK).applyMatrix4(g), k = this.ribbonPull; return p.add(new THREE.Vector3(side * (2 + 9 * k * (1 + 0.25 * Math.sin(this.t * 9) * k)) * k, 4.6 * k, -1.5 * k)) }
+  ribbonAt(side: number) { const g = this.props.items.gift.obj.matrix, p = this.props.ribbonPoint(side, Math.min(this.ribbonK, 0.88), undefined, 0.5).applyMatrix4(g), k = this.ribbonPull; return p.add(new THREE.Vector3(side * (2 + 9 * k * (1 + 0.25 * Math.sin(this.t * 9) * k)) * k, 4.6 * k, -1.5 * k)) }
   private toChest(g: Grip, m: THREE.Matrix4): Grip { const M = this.chestInv.clone().multiply(m), r = new THREE.Matrix3().setFromMatrix4(M); return { ...g, w: g.w.clone().applyMatrix4(M), d: g.d.clone().applyMatrix3(r).normalize(), n: g.n.clone().applyMatrix3(r).normalize() } }
   private reach(side: Side, what: string, dur = 0.6) {
     const m = side === 'Left' ? 1 : -1, I = new THREE.Matrix4(); let get: () => Grip
-    if (what === '@ribbon') get = () => { const k = this.ribbonPull, u = this.ribbonK; return this.toChest(pinch(side, this.ribbonAt(m), [-m * (0.35 + 0.4 * u), -0.55 + 0.5 * u - 0.3 * k, 0.62], [m * 0.5, 0.25, 0.8]), I) }
-    else if (what === '@page') get = () => { const a = this.pageK * Math.PI, r = 13.2 - 9.6 * Math.sin(a); return this.toChest(pinch('Left', [r * Math.cos(a), 6.5, 1.3 + r * Math.sin(a) + 0.4], [-0.75, -0.2, -0.5 + 0.7 * this.pageK], [0.5, 0, 0.8]), this.props.items.book.obj.matrix) }
-    else { const n = (what === 'bookTop' || what === 'bookEdge' ? 'book' : what) as PropName, G = what === 'bookEdge' ? GRIPS.book![side]! : GRIPS[what]![side]!; get = () => this.toChest(G, this.props.items[n].obj.matrix) }
+    if (what === '@ribbon') get = () => { const k = this.ribbonPull, u = this.ribbonK; const top = sm(u, 0.46, 0.66); return this.toChest(press(side, this.ribbonAt(m), [-m * (1 - top + 0.45 * k), -top, 0], [-m * 0.3 * top, -0.45 * (1 - top), 0.9], 0.45, 0.86), I) }          // his fingers stay square to whichever face of the box they are on
+    else if (what === '@page') get = () => { const k = Math.min(this.pageK, 0.5), p = this.props.leaf(k, 0.84), y = 0.5 - 2.2 * k; p.y = 8.9; return this.toChest(press('Left', p, [0, -1, 0], [Math.sin(y), 0, Math.cos(y)], 0.4, 0.9), this.props.items.book.obj.matrix) }          // by the top corner, as anyone turns a page
+    else { const n = (what.startsWith('book') ? 'book' : what) as PropName, G = GRIPS[what]![side]!; get = () => this.toChest(G, this.props.items[n].obj.matrix) }
     const h = this.hand(side), k = 0; if (h.lock && h.real) h.real.forEach((x, i) => { h.s[i].x = x; h.s[i].v = 0 }); h.lock = { get, k, dir: 1, dur, name: what }
   }
   private free(side: Side, dur = 0.42) { const l = this.hand(side).lock; if (l) { l.dir = -1; l.dur = dur } }
@@ -226,6 +255,7 @@ export class Performance {
   set reachable(x: number) { HandSprings.limit = Math.max(15, x - 7.5) }
   look(x: number, y: number, dur: number) { this.gaze = [x, y, 0]; this.gazeUntil = this.t + dur }
 
+  private wobble = 0
   private ho0 = -9; private ho1 = -9
   /** A belly laugh on top of whatever else he is doing. */
   chuckle(dur: number) { this.ho0 = this.t; this.ho1 = this.t + dur }
@@ -233,6 +263,13 @@ export class Performance {
   // ---- public
   get current() { return this.clip?.name ?? null }
   /** something from the desk is in his hands */
+  /** How good a photo of him would be right now, 0 to 1: nothing with his eyes shut or turned away, best when he waves or something lovely is going on. */
+  get photogenic() {
+    if (this.blinkT >= 0 || Math.hypot(this.eye[0].x, this.eye[1].x) > 0.2) return 0
+    const c = this.clip, k = c ? (c.t > 0.7 && c.t < c.c.dur - 0.7 ? PHOTO[c.name] ?? 0.4 : 0.3) : 0.5; return this.frozen ? 0.8 : Math.max(k, this.elves.rudolph.here ? 0.9 : 0) * (this.mode === 'speaking' && !c ? 0.7 : 1)
+  }
+  /** Where his face is on the screen, across and down, 0 to 1. */
+  get onScreen(): [number, number] { const v = new THREE.Vector3().setFromMatrixPosition(this.santa.headM).project(this.santa.stage.camera); return [(v.x + 1) / 2, (1 - v.y) / 2] }
   get holding() { return !!this.clip?.c.props }
   get clipTime() { return this.clip?.t ?? 0 }
   play(name: string) {
@@ -243,12 +280,15 @@ export class Performance {
     this.stop(); this.clip = { c: CLIPS[name], name, t: 0, i: 0 }; if (!CLIPS[name].keys[0].L) this.L.goal = DESK; if (!CLIPS[name].keys[0].R) this.R.goal = DESK
   }
   stop() { if (this.clip) { this.clip.c.end?.(this); this.clip = null } for (const n of this.things.keys()) this.props.release(n); this.things.clear(); this.free('Left', 0.3); this.free('Right', 0.3); this.clipFace = null; this.headGoal = [0, 0, 0]; this.leanGoal = 0 }
+  /** The song or the dance was cut short, or is over. */
+  endShow() { this.frozen = false; if (this.clip && ['carol', 'freeze_dance', 'hark'].includes(this.clip.name)) { this.stop(); this.L.goal = this.R.goal = DESK; this.elves.rest() } }
   speak(track: Mouth[], clock: () => number) { this.track = track; this.cursor.i = 0; this.clock = clock }
   extend(track: Mouth[]) { this.track.push(...track) }
   hush() { this.track = []; this.clock = null; this.queue = [] }
 
   update(dt: number) {
-    dt = Math.min(dt, 0.05); const t = (this.t += dt), s = this.santa, speaking = this.mode === 'speaking'
+    dt = Math.min(dt, 0.05); const live = dt; this.wobble = this.frozen ? this.wobble + dt : 0; if (this.frozen) dt = 1e-4 // everything stands still but his eyes, his face, and a little wobble
+    const t = (this.t += dt), s = this.santa, speaking = this.mode === 'speaking'
     this.laugh = this.bob = this.twist = this.nodX = this.nodY = this.nodZ = this.chew = this.chewSide = 0
     if (t < this.ho1) this.laugh = Math.min(1, (t - this.ho0) * 6, (this.ho1 - t) * 3)
     this.life(dt, speaking)
@@ -262,6 +302,7 @@ export class Performance {
       c.c.live?.(c.t, this)
       if (c.t >= c.c.dur) { this.stop(); this.L.goal = this.R.goal = DESK; const n = this.queue.shift(); if (n) this.play(n) }
     }
+    if (this.frozen) { const w = this.wobble; this.nodZ += 0.012 * sin(w * 17) * sm(w, 0.6, 2.2) }
     // ---- body: breath, laughter that travels from belly to shoulders to beard
     const br = sin(t * 1.55), breath = br * (this.laugh ? 0.4 : 1); this.laughPhase += dt * 27; const ho = Math.max(0, sin(this.laughPhase)) * this.laugh
     const lean = this.lean.to(this.leanGoal + 0, dt), B = s.body
@@ -275,10 +316,10 @@ export class Performance {
     this.beat += ((speaking ? this.voice : 0) - this.beat) * Math.min(1, dt * 9); const e = this.beat, lis = this.mode === 'listening' ? 1 : 0
     const hx = this.head[0].to(this.headGoal[0] + this.headTurn[0] + 0.016 * sin(t * 0.61) + 0.012 * sin(t * 1.27 + 2) + e * (0.055 * sin(t * 4.3) - 0.02) + lis * 0.02, dt) + this.nodX, hy = this.head[1].to(this.headGoal[1] + this.headTurn[1] + 0.034 * sin(t * 0.43) + 0.02 * sin(t * 0.97 + 1) + e * 0.07 * sin(t * 1.9), dt) + this.nodY, hz = this.head[2].to(this.headGoal[2] + 0.022 * sin(t * 0.37 + 0.6) + e * 0.045 * sin(t * 2.3 + 1) + lis * 0.055, dt) + this.nodZ
     s.headRot.set(hx - 0.045 * ho - lean * 0.65, hy, hz)
-    const vx = (hx - this.last[0]) / dt, vy = (hy - this.last[1]) / dt, vz = (hz - this.last[2]) / dt; this.last = [hx, hy, hz]
-    s.hatRot.forEach((r, i) => { r.x = clamp(this.hatS[i][0].to(-vx * 0.055 + ho * 0.05, dt), -0.4, 0.4); r.z = clamp(this.hatS[i][1].to((-vz - vy * 0.8) * 0.06 + 0.012 * sin(t * 1.1 - i) + ho * 0.04, dt), -0.4, 0.4) })
-    s.stage.u.uSway.value.set(clamp(this.beardS[0].to(-(vy * 1.0 + vz * 0.7), dt), -2.2, 2.2), 0, clamp(this.beardS[1].to(vx * 0.9 + ho * 0.7, dt), -2, 2))
-    this.eyes(dt); this.expression(dt, speaking, ho); this.elves.update(dt); s.update(); this.props.steamUniform.value += dt; this.props.update(dt)
+    const vx = (hx - this.last[0]) / live, vy = (hy - this.last[1]) / live, vz = (hz - this.last[2]) / live; this.last = [hx, hy, hz]
+    s.hatRot.forEach((r, i) => { r.x = clamp(this.hatS[i][0].to(-vx * 0.055 + ho * 0.05, live), -0.4, 0.4); r.z = clamp(this.hatS[i][1].to((-vz - vy * 0.8) * 0.06 + 0.012 * sin(t * 1.1 - i) + ho * 0.04, live), -0.4, 0.4) })
+    s.stage.u.uSway.value.set(clamp(this.beardS[0].to(-(vy * 1.0 + vz * 0.7), live), -2.2, 2.2), 0, clamp(this.beardS[1].to(vx * 0.9 + ho * 0.7, live), -2, 2))
+    this.eyes(live); this.expression(live, speaking, ho); this.elves.update(dt); s.update(); this.props.steamUniform.value += dt; this.props.update(dt)
     const want = c ? c.c.close ?? 0.42 : this.elves.busy ? 0.3 : 0.62; this.close = this.zoom.to(want, dt)
   }
 
@@ -318,7 +359,7 @@ export class Performance {
   }
 
   private expression(dt: number, speaking: boolean, ho: number) {
-    const W = this.santa.head.weights, base = this.clipFace ?? MOODS[this.mode === 'thinking' && this.mood === 'warm' ? 'curious' : this.mood], get = (o: Shape, n: string) => o[n] ?? o[n.replace(/_[LR]$/, '')] ?? 0, L = this.laugh
+    const W = this.santa.head.weights, base = this.frozen ? FROZEN : this.clipFace ?? MOODS[this.mode === 'thinking' && this.mood === 'warm' ? 'curious' : this.mood], get = (o: Shape, n: string) => o[n] ?? o[n.replace(/_[LR]$/, '')] ?? 0, L = this.laugh
     const now = this.clock ? this.clock() : -1; sample(this.track, now, this.cursor, this.mouth); const talk = speaking && this.track.length ? 1 : 0, amp = 0.75 + 0.5 * this.voice
     for (const n in W) {
       let g = get(base, n); if (L) g = Math.max(g, get(MOODS.laughing, n) * L)

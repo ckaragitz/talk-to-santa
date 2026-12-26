@@ -54,4 +54,6 @@ export function limited(id: string, max: number, seconds: number, peek = false) 
   if (a.length >= max) { hits.set(id, a); return true } if (peek) return false
   a.push(t); hits.set(id, a); return false
 }
+/** The last one was fine after all: it does not count. */
+export const forgive = (id: string) => { hits.get(id)?.pop() }
 export const resetLimits = () => hits.clear()

@@ -24,6 +24,8 @@ p, h1, h2, h3 { margin: 0 }
 .views button { padding: 7px 14px; border-radius: 9px; background: none; font-size: 13px; font-weight: 550; color: var(--soft); white-space: nowrap } .views button[aria-pressed=true] { background: rgb(255 255 255 / .17); color: #fff }
 body:not([data-view=full]) .views, body[data-roomy]:not([data-screen=live]):not([data-screen=ringing]) .views { display: flex }
 
+/* window frost, while everybody stands still in the freeze dance */
+#frost { position: absolute; inset: -5%; background: url(/assets/ui/frost.webp) center / 100% 100%; opacity: 0; transform: scale(1.22); pointer-events: none; transition: opacity .35s, transform .7s; will-change: opacity, transform } #frost.on { opacity: .95; transform: none; transition: opacity .3s, transform 1.1s cubic-bezier(.1, .8, .3, 1) }
 #magic { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #santa { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .8s } [data-lit] #santa { opacity: 1 }
 .shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgb(0 0 0 / .42), transparent 24%, transparent 62%, rgb(0 0 0 / .5)); transition: opacity .5s }
@@ -70,6 +72,9 @@ body:not([data-view=full]) .views, body[data-roomy]:not([data-screen=live]):not(
 /* the grown-up's switch for what Santa may see */
 .see { margin-top: 14px; display: flex; align-items: center; gap: 12px; width: min(100%, 320px); padding: 12px 16px; border-radius: 20px; background: rgb(28 18 14 / .5); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); text-align: left; font-size: 16px; font-weight: 600; line-height: 1.3; cursor: pointer }
 .see input { position: absolute; opacity: 0; width: 1px; height: 1px } .see i { flex: none; position: relative; width: 48px; height: 29px; border-radius: 15px; background: rgb(255 255 255 / .26); transition: background .2s } .see i::after { content: ''; position: absolute; left: 2.5px; top: 2.5px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: translate .2s } .see :checked + i { background: var(--green) } .see :checked + i::after { translate: 19px } .see :focus-visible + i { outline: 3px solid #ffd479; outline-offset: 3px }
+
+.send { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; padding: 0 12px; background: none; font-size: 16px; font-weight: 600; text-shadow: 0 1px 8px rgb(0 0 0 / .7) } .send svg { width: 21px; height: 21px; filter: drop-shadow(0 1px 4px rgb(0 0 0 / .6)) } .send + .hint { margin-top: 4px } #ready .error { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text }
+[data-link] #gate form { visibility: hidden }
 
 .answer { margin-top: auto; display: flex; align-items: center; justify-content: space-around; width: min(100%, 460px) }
 .round { position: relative; display: grid; place-items: center; width: 62px; height: 62px; padding: 0; border-radius: 50%; background: rgb(255 255 255 / .22); -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); color: #fff } .round svg { width: 29px; height: 29px; pointer-events: none } .round:active { scale: .94 }
@@ -125,3 +130,14 @@ body:has(dialog[open]) .views { display: none !important }
 @container (min-width: 700px) { #setup { inset: 0; margin: auto; width: min(100% - 48px, 720px); height: fit-content; max-height: calc(100% - 48px); border-radius: 28px; display: none } #setup[open] { display: flex } #setup form { height: auto; min-height: 0; flex: 1 } .page { grid-template-columns: 1fr 1fr; gap: 14px; padding: 8px 24px 18px } .page > :not(.list) { grid-column: 1 / -1 } .page > section:first-child { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: end } .page > section:first-child h3 { grid-column: 1 } #f-name { grid-column: 1 } #say-open { grid-column: 2; grid-row: 2; justify-self: start; margin: 0 } #say-box { grid-column: 2; grid-row: 1 / 3; margin: 0 } #setup footer { padding: 14px 24px 20px } .deep { width: 260px; margin: auto } }
 @container (max-height: 480px) { #setup header { padding: 10px 24px 22px } #setup header p { display: none } #setup h2 { font-size: 26px } .drift { height: 14px } #setup footer { padding-block: 8px calc(env(safe-area-inset-bottom) + 8px) } .deep { min-height: 46px } }
 @media (prefers-reduced-motion: reduce) { #veil, .page li, .photo svg { animation: none !important } }
+
+/* the keepsake card on the last screen */
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none }
+#card { margin: auto 0 0; display: grid; justify-items: center; gap: 10px; width: min(100%, 460px, calc((100cqh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 250px) * .8)) } #card[hidden], .pair[hidden], .pair [hidden] { display: none }
+#card img { width: 100%; aspect-ratio: 4 / 5; border-radius: 12px; box-shadow: 0 18px 50px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 226 160 / .35); animation: deal .8s cubic-bezier(.2, .9, .25, 1.1) backwards; -webkit-touch-callout: default; user-select: auto } @keyframes deal { from { opacity: 0; transform: translateY(40%) rotate(7deg) scale(.7) } }
+#card figcaption { font-size: 14px; white-space: nowrap; color: rgb(255 255 255 / .85); text-shadow: 0 1px 8px rgb(0 0 0 / .8) }
+#ended[data-card] { padding-top: calc(env(safe-area-inset-top) + 18px); padding-bottom: calc(env(safe-area-inset-bottom) + 22px); background: rgb(24 7 4 / .58) } #ended[data-card] .who, #ended[data-card]:not([data-trouble]) .where { display: none } #ended[data-card] #again { background-color: rgb(255 255 255 / .16); color: #fff } #ended[data-card] .stack { margin-top: 18px; margin-bottom: auto; width: min(100%, 360px) }
+.pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px } .pair .pill { padding: 0 8px; white-space: nowrap }
+@container (max-height: 480px) { #ended[data-card] { flex-direction: row; justify-content: center; gap: 32px; padding-top: 14px; padding-bottom: 14px } #ended[data-card] .where { display: none } #card { margin: auto 0; width: calc((100cqh - 64px) * .8) } #ended[data-card] .stack { margin: auto 0; width: 260px } .pair { grid-auto-flow: row } }
+@container (min-width: 700px) and (min-height: 481px) { #ended[data-card] { padding-top: calc(env(safe-area-inset-top) + 58px) } #card { width: min(100%, 460px, calc((100cqh - 296px) * .8)) } }
+dialog .hint { margin: 8px 0 0; text-wrap: pretty; font-size: 14px; color: #6d5a4b; text-shadow: none; text-align: left }

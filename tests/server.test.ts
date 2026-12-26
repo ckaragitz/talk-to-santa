@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { handle } from '../server/app.ts'
 import { resetLimits, sign, verify } from '../server/config.ts'
+import { codeIn, linkFor } from '../src/call/link.ts'
 import { useWorld, world, type World } from './fakes.ts'
 
 let w: World, cookie = ''
@@ -23,6 +24,13 @@ test('changing the family code locks everyone out', async () => { process.env.FA
 test('a seven-letter family code works, in any case, and anything shorter is refused', async () => {
   process.env.FAMILY_CODE = 'Snowman'; assert.equal((await post('enter', { code: 'snowman' })).status, 200); assert.equal((await post('enter', { code: 'snowmen' })).status, 401); process.env.FAMILY_CODE = 'Snowma'; assert.equal((await post('enter', { code: 'Snowma' })).status, 401); process.env.FAMILY_CODE = 'Jingle Bells 2026'
 })
+test('the family link carries the code in the part of the address no server sees, and a whole family may use it at once', async () => {
+  for (const code of ['Jingle Bells 2026', ' jingle-bells 2026! ']) { const u = new URL(linkFor('https://santa.example', code)); assert.equal(u.pathname + u.search, '/'); assert.equal(u.hash, '#jingle-bells-2026'); assert.equal((await post('enter', { code: codeIn(u.hash) })).status, 200) }
+  assert.equal(codeIn(new URL(linkFor('https://x.example', 'Frohe Grüße 24')).hash), 'frohe-grüße-24'); assert.equal(codeIn('#%'), ''); assert.equal(codeIn(''), '')
+  resetLimits(); for (let i = 0; i < 60; i++) assert.equal((await post('enter', { code: 'jingle-bells-2026' })).status, 200) // right codes do not use up the tries
+  const wrong = await Promise.all(Array.from({ length: 12 }, (_, i) => post('enter', { code: 'guess ' + i }))); assert.equal(wrong.filter((r) => r.status === 429).length, 4); assert.equal((await post('enter', { code: 'jingle-bells-2026' })).status, 429)
+})
+
 test('no family code, no calls', async () => { process.env.FAMILY_CODE = ''; assert.equal((await post('call', {})).status, 401); assert.equal((await post('enter', { code: '' })).status, 503); process.env.FAMILY_CODE = 'Jingle Bells 2026' })
 test('other sites, wrong types and huge or broken bodies are refused', async () => {
   assert.equal((await post('call', {}, { origin: 'https://evil.test' })).status, 403); assert.equal((await post('call', {}, { 'content-type': 'text/plain' })).status, 415); assert.equal((await post('call', '{')).status, 400); assert.equal((await post('call', '[1]')).status, 400); assert.equal((await post('call', { a: 'x'.repeat(70_000) })).status, 413); assert.equal((await post('nope', {})).status, 404); assert.equal((await post('status', {})).status, 405); assert.equal((await post('call', {}, { origin: 'null' })).status, 403)

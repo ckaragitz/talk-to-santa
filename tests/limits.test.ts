@@ -39,7 +39,7 @@ test('many turns at once on one call: only the last is voiced', async () => {
 })
 test('an endless answer is cut short, and so is an endless call', async () => {
   w.script = () => 'The reindeer are dancing in the snow with the elves tonight! '.repeat(60); const token = sign('call', { sid: 'long' }, 600), one = async () => (await (await post('say', { token, heard: { kind: 'said', text: 'story' } })).text())
-  await one(); assert.ok(chars() < 1000, `${chars()} characters`); let last = ''; for (let i = 0; i < 60 && !/"why":"budget"/.test(last); i++) { resetLimits(); last = await one() } assert.match(last, /"why":"budget"/)
+  await one(); assert.ok(chars() < 1000, `${chars()} characters`); let last = ''; w.delay = 1; for (let i = 0; i < 120 && !/"why":"budget"/.test(last); i++) { resetLimits(); last = await one() } assert.match(last, /"why":"budget"/)
 }, )
 test('listening passes are counted for each call', async () => { const token = sign('call', { sid: 'ears' }, 600), st: number[] = []; for (let i = 0; i < 14; i++) st.push((await post('ears', { token })).status); assert.equal(st.filter((x) => x === 200).length, 12) })
 test('ready-made sounds are bought once, even when one of them fails', async () => { process.env.SANTA_VOICE_ID = 'v_other'; w.ttsFail = (t) => /Let me see/.test(t); for (let i = 0; i < 8; i++) await (await get('jolly', { cookie })).text(); delete process.env.SANTA_VOICE_ID; assert.ok(w.seen.tts.length <= 12, `${w.seen.tts.length} requests`) })

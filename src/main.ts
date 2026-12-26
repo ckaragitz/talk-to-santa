@@ -6,22 +6,26 @@ import { family, remember, type View } from './call/store.ts'
 import { setup } from './setup.ts'
 import { Smooth } from './call/smooth.ts'
 import { Magic } from './magic.ts'
+import { SHOWS } from './call/shows.ts'
+import { Keepsake } from './keepsake.ts'
 import { Snow } from './snow.ts'
 import { Talk, type Ticket } from './call/talk.ts'
 import { Eyes } from './call/eyes.ts'
+import { codeIn, linkFor } from './call/link.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, body = document.body
 /** a second tap must not land on whatever has just appeared under the finger */ let settled = 0
 type Screen = 'gate' | 'ready' | 'ringing' | 'live' | 'ended'
-const magic = new Magic($<HTMLCanvasElement>('magic'))
+const magic = new Magic($<HTMLCanvasElement>('magic')), keepsake = new Keepsake()
 const snow = new Snow($<HTMLCanvasElement>('snow')), screen = (s: Screen) => { if (body.dataset.screen !== s && s !== 'gate') settled = performance.now() + (s === 'ended' ? 2000 : 500); body.dataset.screen = s; delete body.dataset.door; if (s === 'gate') snow.start(); else snow.stop(); sizeUp() }
 const SAY: Record<string, string> = {
   wrong_code: 'That is not the secret code. Give it another try!', slow_down: 'That was a lot of tries. Take a break, then try again.', offline: 'No internet connection. Check it, then try again.',
   not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_photos_today: 'Santa has read enough photos for today. Please type the list.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
+const STALE = 'That link does not work anymore. Ask for the new one, or type the secret code.'
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
 
-let entered = false
+let entered = false, secret = '' // kept for this visit only, to make the family link
 let santa: Santa | null = null, actor: Performance | null = null, sound: Sound | null = null, talk: Talk | null = null, stream: MediaStream | null = null, takes: Promise<Take[]> | null = null, ticket: Promise<Ticket> | null = null, liveAt = 0, wake: any = null
 
 // ---------------------------------------------------------------- the picture
@@ -44,10 +48,25 @@ let before = 0, lift = 1, unseen = 0 // behind the closed door a few pictures ar
 /** Typing comes first. Santa is put together in small steps: one between two pictures of the page, and none while somebody is at the code box. */
 let typed = -1e9; for (const n of ['keydown', 'input', 'pointerdown', 'focusin']) addEventListener(n, () => { typed = performance.now() }, { capture: true, passive: true })
 const pace = async () => { do await new Promise<void>((f) => { const k = setTimeout(f, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(k); f() })) }); while (!entered && performance.now() - typed < 600) }
+let icy = false, snapAt = 0
+/** Pictures for the keepsake card, straight after he has been drawn: a good moment now and then, and one whenever a grown-up asks. */
+function photo(now: number) {
+  if (!liveAt || !actor || now - liveAt < 4000) { snapAt = 0; return } const asked = !!snapAt && now >= snapAt, cam = $<HTMLVideoElement>('cam'), on = !!stream?.getVideoTracks().some((t) => t.enabled && t.readyState === 'live')
+  try { keepsake.look(now, canvas, $<HTMLCanvasElement>('magic'), on ? cam : null, actor.photogenic, actor.onScreen, asked) } catch (e) { console.warn('no picture', e) }
+  if (asked) { snapAt = 0; sound?.touch(); $('flash').animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 500, easing: 'ease-out' }) }
+}
+/** The card on the last screen. `next`: the same with another picture. */
+async function deal() {
+  const wanted = body.dataset.screen; try { const url = await keepsake.card(family().name); if (!url || body.dataset.screen !== wanted) return; const i = $<HTMLImageElement>('card-pic'); i.src = url; await i.decode().catch(() => {}); if (body.dataset.screen !== wanted) return; $('card').hidden = $('card-do').hidden = false; $('card-next').hidden = !keepsake.more; $('ended').toggleAttribute('data-card', true) } catch (e) { console.warn('no card', e) }
+}
+function putAway() { keepsake.clear(); $('card').hidden = $('card-do').hidden = true; $('card-pic').removeAttribute('src'); $('ended').removeAttribute('data-card') }
+/** The recordings and the frost for the games, fetched quietly once the call is well under way. */
+async function toybox() { await new Promise((f) => setTimeout(f, 9000)); if (!liveAt) return; new Image().src = '/assets/ui/frost.webp'; for (const s of Object.values(SHOWS)) if (liveAt) await sound?.learn(s.file) }
 function draw(now: number) {
   requestAnimationFrame(draw); if (!santa || !actor || document.hidden || (body.dataset.screen === 'gate' && body.dataset.door !== 'open' && (++unseen > 3 || (!entered && now - typed < 600)))) { before = now; return }
   const gap = now - before; before = now; fit()
-  talk?.update(!document.hidden); actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000)
+  talk?.update(!document.hidden); if (icy !== !!(talk && sound?.frozen)) { icy = !icy; $('frost').classList.toggle('on', icy) }
+  actor.update(Math.min(0.05, gap / 1000)); lift += ((body.dataset.screen === 'live' ? 0 : 1) - lift) * Math.min(1, gap / 350); actor.reachable = frame(santa, W / H, actor.close, lift); santa.stage.render(now / 1000); photo(now)
   // keep the picture smooth on any device: trade fine hair and pixels for frame rate
   smooth.frame(gap)
   if (liveAt) { const s = Math.floor((now - liveAt) / 1000), c = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if ($('clock').textContent !== c) $('clock').textContent = c }
@@ -57,7 +76,8 @@ function draw(now: number) {
 async function start() {
   view(family().view); body.toggleAttribute('data-captions', family().captions)
   const open = call<{ open: boolean; ready: Record<string, boolean> }>('status').catch(() => null)
-  screen('gate') // the code is asked for on every visit
+  screen('gate') // the code is asked for on every visit, unless the family link brought it along
+  void byLink()
   for (let n = 1; !santa; n++) try {
     const it = await import('./santa/index.ts'); frame = it.frame; await pace()
     const he = await it.Santa.load(canvas, '/assets/santa/', (f) => { far = Math.round(f * 90); if (entered && body.dataset.screen === 'gate') coming() }, pace)
@@ -73,10 +93,10 @@ async function start() {
 }
 function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly?v=3').then((j) => j.takes); takes.catch(() => { takes = null }) }
 
-let far = 0, stuck = ''; const coming = () => { $('gate-sub').textContent = stuck || `Santa is coming to the door… ${far}%` }, knock = () => { $('gate-title').textContent = 'Knock, knock!'; $('gate-sub').textContent = 'Santa is home. Who is at the door?' }
+let far = 0, stuck = ''; const coming = () => { $('gate-sub').textContent = stuck || `Santa is coming to the door… ${far}%` }, knock = () => { delete body.dataset.link; $('gate-title').textContent = 'Knock, knock!'; $('gate-sub').textContent = 'Santa is home. Who is at the door?' }
 /** The right code: the bell rings, the doors swing open, and there he is. */
 async function comeIn() {
-  sizeUp()
+  sizeUp(); body.dataset.link = '' // the code box has done its work
   $('gate-title').textContent = 'Ho ho ho! Come in!'; if (santa && 'lit' in body.dataset) $('gate-sub').textContent = ''; else coming()
   if (!santa || !('lit' in body.dataset)) return // start() opens the door as soon as he is there
   if (body.dataset.screen !== 'gate' || matchMedia('(prefers-reduced-motion: reduce)').matches) { ready(); return }
@@ -84,11 +104,26 @@ async function comeIn() {
 }
 $<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => {
   e.preventDefault(); const b = $('gate-form').querySelector('button')!, i = $<HTMLInputElement>('code'); if (b.disabled || entered) return; b.disabled = true; $('gate-error').textContent = ''; delete body.dataset.door; sound ??= new Sound(); void sound.resume(); sound.foley('bells')
-  try { await call('enter', { code: i.value }); i.value = ''; i.blur(); entered = true; void comeIn() } catch (x) { $('gate-error').textContent = explain(x); body.dataset.door = 'no'; snow.tumble(); i.select() }
+  try { await call('enter', { code: i.value }); secret = i.value; i.value = ''; i.blur(); entered = true; void comeIn() } catch (x) { $('gate-error').textContent = explain(x); body.dataset.door = 'no'; snow.tumble(); i.select() }
   b.disabled = false
 }); $('gate-form').querySelector('button')!.disabled = false // it waits for this code: before that, a tap would only reload the page
 
+/** Opened from the family link: nobody has to type anything. */
+async function byLink() {
+  const code = codeIn(location.hash); if (!code || entered) return
+  body.dataset.link = ''; $('gate-error').textContent = ''; coming()
+  try { await call('enter', { code }); secret = code; entered = true; void comeIn() }
+  catch (x) { const old = x instanceof NetError && x.code === 'wrong_code'; if (old) history.replaceState(null, '', location.pathname); knock(); $('gate-error').textContent = old ? STALE : explain(x) }
+}
+addEventListener('hashchange', () => { if (body.dataset.screen === 'gate') void byLink() })
+let told = 0; $('share').onclick = async () => {
+  const url = linkFor(location.origin, secret), b = $('share').querySelector('span')!, say = (t: string) => { b.textContent = t; clearTimeout(told); told = window.setTimeout(() => { b.textContent = 'Send the family link' }, 5000) }
+  if (matchMedia('(pointer: coarse)').matches && navigator.share) try { await navigator.share({ title: 'Santa is listening', url }); say('Anyone with the link can call'); return } catch (e) { if ((e as Error).name === 'AbortError') return }
+  try { await navigator.clipboard.writeText(url); say('Copied! Anyone with it can call') } catch { $('ready-error').textContent = url }
+}
+
 async function ring() {
+  putAway()
   const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''; const opener = $<HTMLButtonElement>('setup-open'); opener.disabled = true;
   sound ??= new Sound(); void sound.resume(); void sound.learn(); if ('audioSession' in navigator) try { (navigator as any).audioSession.type = 'play-and-record' } catch { /* not supported */ }
   // the grown-up answers the browser's questions now, so the child never sees them
@@ -103,7 +138,7 @@ async function ring() {
     const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true); $('self').removeAttribute('data-back'); void cameras()
     $('ring-note').textContent = m?.getAudioTracks().length ? '' : 'Santa will not hear anything: the microphone is off. Allow it in the browser, then call again.'; listenFor(m); talk.tune(m)
     screen('ringing'); sound.ring(); actor!.play('wave')
-  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; knock(); screen('gate') } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
+  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; knock(); screen('gate'); void byLink() } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
   b.disabled = opener.disabled = false
 }
 /** A phone call or a headset can take the microphone away in the middle of a call. Ask for it back. */
@@ -112,9 +147,9 @@ function listenFor(m: MediaStream | null) {
     const again = async () => { if (stream !== m || !talk) return; try { const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (stream !== m || !talk) { a.getTracks().forEach((x) => x.stop()); return } m!.removeTrack(t); a.getAudioTracks().forEach((x) => m!.addTrack(x)); talk.relisten(m!); listenFor(m); deafNote = ''; notes() } catch { setTimeout(again, 3000) } }; void again() }
   for (const t of m?.getVideoTracks() ?? []) t.onended = () => { if (stream === m) $('self').toggleAttribute('data-off', true) }
 }
-async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
+async function accept() { if (body.dataset.screen !== 'ringing' || !talk) return; sound!.stopRing(); void sound!.resume(); screen('live'); liveAt = performance.now(); void toybox(); chrome(); setMuted(false); await talk.answer(stream, family().name ? [family().name] : []); try { wake = await (navigator as any).wakeLock?.request('screen') } catch { /* the screen may dim */ } }
 function close() { magic.clear(); talk?.hangUp(); talk = null; sound?.stopRing(); stream?.getTracks().forEach((t) => t.stop()); stream = null; $<HTMLVideoElement>('cam').srcObject = null; liveAt = 0; void wake?.release?.(); wake = null; for (const d of document.querySelectorAll('dialog')) if (d.open) d.close(); caption(''); muted = false; deafNote = ''; notes() }
-function over(why: 'bye' | 'budget' | 'trouble' | 'hung') { const n = family().name; close(); sound?.chime(false); $('ended-title').textContent = n ? `Merry Christmas, ${n}!` : 'Merry Christmas!'; $('ended-line').textContent = why === 'trouble' ? 'The snow is too thick for a call right now' : 'Santa went to feed the reindeer'; screen('ended'); if (actor) { actor.mood = 'happy'; actor.play('wave') } }
+function over(why: 'bye' | 'budget' | 'trouble' | 'hung') { const n = family().name; close(); sound?.chime(false); $('ended-title').textContent = n ? `Merry Christmas, ${n}!` : 'Merry Christmas!'; $('ended-line').textContent = why === 'trouble' ? 'The snow is too thick for a call right now' : 'Santa went to feed the reindeer'; screen('ended'); $('ended').toggleAttribute('data-trouble', why === 'trouble'); if (keepsake.any) void deal(); if (actor) { actor.mood = 'happy'; actor.play('wave') } }
 
 // ---------------------------------------------------------------- during the call
 let fade = 0, capFade = 0
@@ -167,7 +202,9 @@ hold($('video'), () => showCamera($('video').getAttribute('aria-pressed') === 't
 hold($('end'), () => over('hung')); hold($('helper'), () => { ($('help') as HTMLDialogElement).show(); chrome() })
 $('help-close').onclick = () => ($('help') as HTMLDialogElement).close(); const shut = () => ($('help') as HTMLDialogElement).close()
 $<HTMLFormElement>('whisper').addEventListener('submit', (e) => { e.preventDefault(); const i = $<HTMLInputElement>('w-text'), t = i.value.trim(); if (!t) return; i.value = ''; talk?.send({ kind: 'note', text: t }); shut() })
-$('notes').onclick = (e) => { const n = (e.target as HTMLElement).dataset.note; if (n) { talk?.send({ kind: 'note', text: n }); shut() } }
+$('snap').onclick = () => { shut(); actor?.play('wave'); snapAt = performance.now() + 1300 }
+$('card-next').onclick = () => void deal(); $('card-save').onclick = () => void keepsake.save(); addEventListener('pagehide', (e) => { if (!e.persisted) keepsake.clear() })
+for (const id of ['notes', 'games']) $(id).onclick = (e) => { const n = (e.target as HTMLElement).dataset.note; if (n) { talk?.send({ kind: 'note', text: n }); shut() } }
 $('acts').onclick = (e) => { const n = (e.target as HTMLElement).dataset.act; if (n && actor) { if (n === 'elf') actor.elves.summon(); actor.play(n); shut() } }
 $('cap').onclick = () => { const c = !family().captions; remember({ captions: c }); body.toggleAttribute('data-captions', c); $('cap').setAttribute('aria-pressed', String(c)) }; $('cap').setAttribute('aria-pressed', String(family().captions))
 $('goodbye').onclick = () => { talk?.hurry(); shut() }

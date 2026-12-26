@@ -148,8 +148,8 @@ vec3 lit(vec3 L, vec3 C, vec3 T, vec3 N, vec3 V, vec3 alb, float vis, float thin
   float tl = dot(T, L), sl = mix(.80, sqrt(max(1. - tl * tl, 0.)), .35 + .65 * vFine), wrap = clamp((dot(N, L) + .55) / 1.55, 0., 1.);
   vec3 H = normalize(L + V);
   float s1 = dot(normalize(T + N * .10), H), s2 = dot(normalize(T - N * .14), H);
-  float sp = .16 * pow(max(1. - s1 * s1, 0.), 60.) + .10 * pow(max(1. - s2 * s2, 0.), 14.);
-  float back = pow(clamp(dot(-V, L) * .5 + .5, 0., 1.), 3.) * thin;            // light glowing through the edges
+  float sp = .16 * powr(max(1. - s1 * s1, 0.), 60.) + .10 * powr(max(1. - s2 * s2, 0.), 14.);
+  float back = powr(clamp(dot(-V, L) * .5 + .5, 0., 1.), 3.) * thin;            // light glowing through the edges
   sp *= .25 + .75 * vFine;                                                       // a hair thinner than a pixel cannot glint on its own
   return C * vis * (alb * (sl * .55 + .30) * wrap * wrap * 1.05 + sp * wrap + alb * back * .55);
 }
@@ -160,7 +160,7 @@ void main() {
     vec3 alb = mix(vec3(.93, .915, .885), vec3(.97, .96, .94), sd); ao = mix(ao, 1., .55) * mix(.52, 1., t);
   #else
     vec3 alb = mix(vec3(.935, .925, .905), vec3(.70, .685, .665), smoothstep(.78, 1., sd)); alb *= .84 + .20 * fract(sd * 7.);
-    ao = mix(.10, 1., pow(ao, .72));
+    ao = mix(.10, 1., powr(ao, .72));
     #ifdef BEARD
       alb *= mix(vec3(.95, .91, .85), vec3(1.), smoothstep(0., .30, t));
     #endif
@@ -174,7 +174,7 @@ void main() {
   #endif
   float sh = shadowAt(vP, N, .012); key = min(key * 1.75, 1.) * mix(1., sh, .35);
   float thin = smoothstep(.12, .75, ao);
-  vec3 c = lit(uKeyDir, uKeyCol, T, N, V, alb, key, thin) + lit(uFillDir, uFillCol, T, N, V, alb, sqrt(ao), thin)
+  vec3 c = lit(uKeyDir, uKeyCol, T, N, V, alb, key, thin) + lit(uFillDir, uFillCol, T, N, V, alb, sqrt(max(ao, 0.)), thin)
          + lit(uFireDir, uFireCol, T, N, V, alb, ao, thin) + lit(uLampDir, uLampCol, T, N, V, alb, ao, thin);
   vec3 bounce = mix(vec3(1.), vec3(1.06, .97, .88), 1. - ao);                    // light scatters between white hairs
   #ifdef FUR
@@ -182,7 +182,7 @@ void main() {
   #else
     float ms = 1.55;
   #endif
-  c += alb * bounce * (irradiance(N) * ao * ms + uKeyCol * .13 * ms * sqrt(ao));
+  c += alb * bounce * (irradiance(N) * ao * ms + uKeyCol * .13 * ms * sqrt(max(ao, 0.)));
   float e = 1. - .35 * vSide * vSide;
   c = max(c * e, 0.); if (!(c.r < 60.)) c = alb;
   gl_FragColor = vec4(c, vCov >= 1. ? 1. : clamp(vCov + .30 * (fract(vA.w * 41. + ign(gl_FragCoord.xy)) - .5), .13, 1.));   // each hair leaves out different samples, so they never line up into a mesh

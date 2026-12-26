@@ -86,8 +86,8 @@ uniform sampler2D uN, uTint; uniform float uScale, uRough, uShell; uniform vec3 
 varying vec3 vC; uniform float uGlow;
 #endif
 vec3 sheen(vec3 N, vec3 V, vec3 L, vec3 C, float p) {
-  vec3 H = normalize(V + L); float s = sqrt(max(1. - pow(max(dot(N, H), 0.), 2.), 0.)), ndl = max(dot(N, L), 0.), ndv = max(dot(N, V), .05);
-  return C * (2. + p) * pow(s, p) / (2. * PI) * ndl / (4. * (ndl + ndv - ndl * ndv) + .001) * PI;
+  vec3 H = normalize(V + L); float s = sqrt(max(1. - powr(max(dot(N, H), 0.), 2.), 0.)), ndl = max(dot(N, L), 0.), ndv = max(dot(N, V), .05);
+  return C * (2. + p) * powr(s, p) / (2. * PI) * ndl / (4. * (ndl + ndv - ndl * ndv) + .001) * PI;
 }
 void main() {
   vec3 V = normalize(cameraPosition - vP), N = normalize(vN); if (!gl_FrontFacing) N = -N;
@@ -114,7 +114,7 @@ void main() {
     #endif
     vec3 alb = uCol; float rough = uRough, f0 = .04, shp = 4.; vec3 shc = vec3(.02);
     #ifdef TINT
-      vec4 tx = texture(uTint, vUv * uScale); if (tx.a < .5) discard; alb *= pow(tx.rgb, vec3(2.2));
+      vec4 tx = texture(uTint, vUv * uScale); if (tx.a < .5) discard; alb *= powr(tx.rgb, vec3(2.2));
     #endif
     #ifdef BAKED
       Nd = bump(bump(Nd, vR * 2.1, .75), vR * 6.5, .55); float br = n3(vR * 1.3) * .6 + n3(vR * 4.) * .4; alb *= mix(vec3(.52, .40, .30), vec3(1.25, 1.18, 1.05), smoothstep(.25, .8, br)) * mix(vec3(.62, .48, .36), vec3(1.), smoothstep(3.4, 2.2, length(vR.xy)));
@@ -129,7 +129,7 @@ void main() {
       Nd = bump(Nd, vR * uScale, .9); alb *= mix(.45, 1.05, uShell) * (.62 + .6 * cu); shc = uCol * .3; shp = 1.6;
     #elif defined(COAT)
       float hr = n3(vR * vec3(6.5, 5., 1.9)) * .6 + n3(vR * vec3(13., 10., 3.6)) * .4; vec3 ey = vec3(abs(vR.x), vR.yz) - vec3(5.5, 1.75, 5.2); if (uShell > 0. && (hr < .22 + uShell * .42 || dot(ey, ey) < 6.8)) discard;
-      alb = pow(vC, vec3(2.2)) * mix(.62, 1.15, uShell) * (.62 + .75 * hr) * (.84 + .3 * n3(vR * .5)); Nd = bump(Nd, vR * vec3(4., 4., 1.3), .5); shc = alb * .5; shp = 1.8;
+      alb = powr(vC, vec3(2.2)) * mix(.62, 1.15, uShell) * (.62 + .75 * hr) * (.84 + .3 * n3(vR * .5)); Nd = bump(Nd, vR * vec3(4., 4., 1.3), .5); shc = alb * .5; shp = 1.8;
     #elif defined(SATIN)
       Nd = bump(Nd, vR * vec3(1.2, .7, 1.2), .30); shc = uCol * .5; shp = 3.;
     #elif defined(GLAZE)
@@ -139,12 +139,16 @@ void main() {
     #endif
   #else
     vec3 Nd = N; vec3 alb = vec3(.74, .72, .69) * (.72 + .5 * fbm(vR.xy * 2.3 + vR.z * 1.7)); float rough = .95, f0 = .02, shp = 2.; vec3 shc = vec3(.1);
+    #define FURRY
   #endif
   float sh = shadowAt(vP, N, .012), ao = vAo; vec3 c = vec3(0.);
+  #ifdef FURRY
+    sh = mix(1., sh, .38);                                                       // as soft as on the hairs that grow from it (strands.ts), or every sleeve that passes leaves a grey patch full of bright tips
+  #endif
   #define CL(L, C, v) c += C * (v) * (alb * max((dot(Nd, L) + .22) / 1.49, 0.) + sheen(Nd, V, L, shc, shp) + (f0 > .5 ? vec3(1., .72, .32) : vec3(1.)) * specBRDF(Nd, V, L, rough, f0) * (f0 > .5 ? .8 : 1.) * PI * .35);
   CL(uKeyDir, uKeyCol, sh * mix(.18, 1., ao)) CL(uFillDir, uFillCol, ao) CL(uFireDir, uFireCol, ao) CL(uLampDir, uLampCol, ao)
-  c += alb * irradiance(Nd) * ao + shc * irradiance(N) * pow(1. - max(dot(Nd, V), 0.), 3.) * .7 * ao;
-  float fr = f0 + (1. - f0) * pow(1. - max(dot(Nd, V), 0.), 5.) * (1. - rough);
+  c += alb * irradiance(Nd) * ao + shc * irradiance(N) * powr(1. - max(dot(Nd, V), 0.), 3.) * .7 * ao;
+  float fr = f0 + (1. - f0) * powr(1. - max(dot(Nd, V), 0.), 5.) * (1. - rough);
   c += envMap(reflect(-V, Nd), rough) * fr * ao * (f0 > .5 ? vec3(1., .70, .30) : vec3(1.)) * (f0 > .5 ? 1.5 : .8);
   #ifdef COAT
     { vec3 d = vec3(0., -3.4, 25.5) - vR; float r2 = dot(d, d); c += alb * vec3(9., .55, .28) * uGlow * (.35 + .65 * max(dot(d, d) > 0. ? dot(normalize(vR - vec3(0., -4., 14.)), normalize(d)) : 0., 0.)) / (1. + r2 * .09); }          // his nose lights up his own face
