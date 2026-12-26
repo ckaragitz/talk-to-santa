@@ -9,6 +9,7 @@ import { Magic } from './magic.ts'
 import { Snow } from './snow.ts'
 import { Talk, type Ticket } from './call/talk.ts'
 import { Eyes } from './call/eyes.ts'
+import { codeIn, linkFor } from './call/link.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T, body = document.body
 /** a second tap must not land on whatever has just appeared under the finger */ let settled = 0
@@ -19,9 +20,10 @@ const SAY: Record<string, string> = {
   wrong_code: 'That is not the secret code. Give it another try!', slow_down: 'That was a lot of tries. Take a break, then try again.', offline: 'No internet connection. Check it, then try again.',
   not_ready: 'Santa\'s line is not connected yet. Its keys still need to be added to the server.', enough_photos_today: 'Santa has read enough photos for today. Please type the list.', enough_calls_today: 'Santa has answered all his calls for today. He can talk again tomorrow.', north_pole_busy: 'The North Pole is not picking up. Try again in a moment.', could_not_read: 'That photo was hard to read. Try a brighter, closer one, or type the list.', too_big: 'That photo is too large. Try another one.', long_list: 'That is a very long list. Shorten it a little, then ring again.',
 }
+const STALE = 'That link does not work anymore. Ask for the new one, or type the secret code.'
 const explain = (e: unknown) => SAY[e instanceof NetError ? e.code : ''] ?? SAY.north_pole_busy
 
-let entered = false
+let entered = false, secret = '' // kept for this visit only, to make the family link
 let santa: Santa | null = null, actor: Performance | null = null, sound: Sound | null = null, talk: Talk | null = null, stream: MediaStream | null = null, takes: Promise<Take[]> | null = null, ticket: Promise<Ticket> | null = null, liveAt = 0, wake: any = null
 
 // ---------------------------------------------------------------- the picture
@@ -57,7 +59,8 @@ function draw(now: number) {
 async function start() {
   view(family().view); body.toggleAttribute('data-captions', family().captions)
   const open = call<{ open: boolean; ready: Record<string, boolean> }>('status').catch(() => null)
-  screen('gate') // the code is asked for on every visit
+  screen('gate') // the code is asked for on every visit, unless the family link brought it along
+  void byLink()
   for (let n = 1; !santa; n++) try {
     const it = await import('./santa/index.ts'); frame = it.frame; await pace()
     const he = await it.Santa.load(canvas, '/assets/santa/', (f) => { far = Math.round(f * 90); if (entered && body.dataset.screen === 'gate') coming() }, pace)
@@ -73,10 +76,10 @@ async function start() {
 }
 function ready() { screen('ready'); actor && (actor.mood = 'happy'); $('ready-error').textContent = ''; const n = family().name; $('ready-line').textContent = n ? `Ready to call ${n}` : 'Ready to call'; takes ??= call<{ takes: Take[] }>('jolly?v=3').then((j) => j.takes); takes.catch(() => { takes = null }) }
 
-let far = 0, stuck = ''; const coming = () => { $('gate-sub').textContent = stuck || `Santa is coming to the door… ${far}%` }, knock = () => { $('gate-title').textContent = 'Knock, knock!'; $('gate-sub').textContent = 'Santa is home. Who is at the door?' }
+let far = 0, stuck = ''; const coming = () => { $('gate-sub').textContent = stuck || `Santa is coming to the door… ${far}%` }, knock = () => { delete body.dataset.link; $('gate-title').textContent = 'Knock, knock!'; $('gate-sub').textContent = 'Santa is home. Who is at the door?' }
 /** The right code: the bell rings, the doors swing open, and there he is. */
 async function comeIn() {
-  sizeUp()
+  sizeUp(); body.dataset.link = '' // the code box has done its work
   $('gate-title').textContent = 'Ho ho ho! Come in!'; if (santa && 'lit' in body.dataset) $('gate-sub').textContent = ''; else coming()
   if (!santa || !('lit' in body.dataset)) return // start() opens the door as soon as he is there
   if (body.dataset.screen !== 'gate' || matchMedia('(prefers-reduced-motion: reduce)').matches) { ready(); return }
@@ -84,9 +87,23 @@ async function comeIn() {
 }
 $<HTMLFormElement>('gate-form').addEventListener('submit', async (e) => {
   e.preventDefault(); const b = $('gate-form').querySelector('button')!, i = $<HTMLInputElement>('code'); if (b.disabled || entered) return; b.disabled = true; $('gate-error').textContent = ''; delete body.dataset.door; sound ??= new Sound(); void sound.resume(); sound.foley('bells')
-  try { await call('enter', { code: i.value }); i.value = ''; i.blur(); entered = true; void comeIn() } catch (x) { $('gate-error').textContent = explain(x); body.dataset.door = 'no'; snow.tumble(); i.select() }
+  try { await call('enter', { code: i.value }); secret = i.value; i.value = ''; i.blur(); entered = true; void comeIn() } catch (x) { $('gate-error').textContent = explain(x); body.dataset.door = 'no'; snow.tumble(); i.select() }
   b.disabled = false
 }); $('gate-form').querySelector('button')!.disabled = false // it waits for this code: before that, a tap would only reload the page
+
+/** Opened from the family link: nobody has to type anything. */
+async function byLink() {
+  const code = codeIn(location.hash); if (!code || entered) return
+  body.dataset.link = ''; $('gate-error').textContent = ''; coming()
+  try { await call('enter', { code }); secret = code; entered = true; void comeIn() }
+  catch (x) { const old = x instanceof NetError && x.code === 'wrong_code'; if (old) history.replaceState(null, '', location.pathname); knock(); $('gate-error').textContent = old ? STALE : explain(x) }
+}
+addEventListener('hashchange', () => { if (body.dataset.screen === 'gate') void byLink() })
+let told = 0; $('share').onclick = async () => {
+  const url = linkFor(location.origin, secret), b = $('share').querySelector('span')!, say = (t: string) => { b.textContent = t; clearTimeout(told); told = window.setTimeout(() => { b.textContent = 'Send the family link' }, 5000) }
+  if (matchMedia('(pointer: coarse)').matches && navigator.share) try { await navigator.share({ title: 'Santa is listening', url }); say('Anyone with the link can call'); return } catch (e) { if ((e as Error).name === 'AbortError') return }
+  try { await navigator.clipboard.writeText(url); say('Copied! Anyone with it can call') } catch { $('ready-error').textContent = url }
+}
 
 async function ring() {
   const b = $<HTMLButtonElement>('ring'); if (b.disabled) return; b.disabled = true; $('ready-error').textContent = ''; const opener = $<HTMLButtonElement>('setup-open'); opener.disabled = true;
@@ -103,7 +120,7 @@ async function ring() {
     const cam = $<HTMLVideoElement>('cam'), v = !!m?.getVideoTracks().length; cam.srcObject = v ? m : null; showCamera(true); $('self').removeAttribute('data-back'); void cameras()
     $('ring-note').textContent = m?.getAudioTracks().length ? '' : 'Santa will not hear anything: the microphone is off. Allow it in the browser, then call again.'; listenFor(m); talk.tune(m)
     screen('ringing'); sound.ring(); actor!.play('wave')
-  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; knock(); screen('gate') } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
+  } catch (e) { void asked.then((m) => m?.getTracks().forEach((x) => x.stop())); stream = null; talk?.hangUp(); talk = null; if (e instanceof NetError && e.code === 'locked') { entered = false; knock(); screen('gate'); void byLink() } else $('ready-error').textContent = e instanceof NetError && e.code === 'too_big' ? SAY.long_list : explain(e) }
   b.disabled = opener.disabled = false
 }
 /** A phone call or a headset can take the microphone away in the middle of a call. Ask for it back. */
